@@ -263,7 +263,7 @@
     "global": {
       "show": true,
       "title": "\u26a0\ufe0f DISCLAIMER \u2014 Monitoraggio civico indipendente",
-      "body": "I dati pubblicati su OsservatOrio provengono dall'elaborazione automatizzata di fonti pubbliche (tabelloni aeroportuali e tracciati radar ADS-B) a scopo informativo e di monitoraggio civico da parte del <strong>Circolo Legambiente Bergamo APS</strong>. Non costituiscono dati ufficiali certificati da ENAC, ENAV o SACBO e possono presentare scostamenti fisiologici dovuti a ritardi di aggiornamento delle fonti o variazioni operative dell'ultimo minuto."
+      "body": "I dati pubblicati su OsservatOrio provengono dall'elaborazione automatizzata di fonti pubbliche (tabelloni aeroportuali e tracciati radar ADS-B) a scopo informativo e di monitoraggio civico da parte del <strong>Circolo Legambiente Bergamo APS</strong>. Non costituiscono dati ufficiali certificati da ENAC, ENAV o SACBO e possono presentare scostamenti fisiologici dovuti a ritardi di aggiornamento delle fonti o variazioni operative dell'ultimo minuto. I movimenti schedulati privi di rilevamento orario effettivo certo sono conteggiati convenzionalmente tra i puntuali."
     },
     "pages": {
       "home": {
@@ -630,8 +630,8 @@
         "extra": ""
       },
       "airports": {
-        "show_global": true,
-        "extra": ""
+        "show_global": false,
+        "extra": "<strong>Confronto Multi-Scalo (17 aeroporti):</strong> I dati di Bergamo (BGY) provengono dal monitoraggio continuo ADS-B e tabellonare dell'Osservatorio; i dati dei 16 scali di confronto (3 lombardi, 6 italiani, 7 europei) sono acquisiti dai tabelloni aeroportuali ufficiali (arrivi e partenze) con <strong>deduplica dei voli codeshare</strong> (conteggio del singolo aeromobile fisico per marca, numero di volo operativo e slot orario). La fascia notturna e calcolata sull'<strong>ora locale di ciascuno scalo</strong> (23:00-06:00) per garantire piena comparabilita tra fusi orari diversi."
       },
       "noise": {
         "show_global": true,

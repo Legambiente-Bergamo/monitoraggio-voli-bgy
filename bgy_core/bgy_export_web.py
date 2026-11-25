@@ -1480,6 +1480,7 @@ def build_block_delays_h24(date_from, date_to):
         for d in ('D', 'A'):
             din = day_in[d]
             dout = _finalize_delay_agg(din["agg"])
+            dout["n_puntuali"] = max(0, dout["n_total"] - dout["n_ritardo"])
 
             hours_list = []
             for h in sorted(din["hours"].keys()):
@@ -1636,6 +1637,32 @@ def build_block_fleet(date_from, date_to):
                      AND modello_aereo IS NOT NULL AND modello_aereo NOT IN ('N/D', '')
                      GROUP BY data_calendario, tipo_movimento, compagnia_aerea, modello_aereo, callsign, icao24""", (date_from, date_to))
 
+    MODEL_INTRO_YEARS = {
+        "Boeing 737 MAX 8-200": 2021, "Boeing 737 MAX 8": 2017, "Boeing 737 MAX 9": 2018,
+        "Airbus A320neo": 2016, "Airbus A321neo": 2017, "Airbus A220-300": 2016, "Airbus A220-100": 2016,
+        "Airbus A330-900neo": 2018, "Airbus A350-900": 2015, "Airbus A350-1000": 2018,
+        "Boeing 787-8": 2011, "Boeing 787-9": 2014, "Boeing 787-10": 2018,
+        "Embraer E195-E2": 2019, "Embraer E190-E2": 2018,
+        "Boeing 737-800": 1998, "Boeing 737-700": 1997, "Boeing 737-900": 2001,
+        "Airbus A320-200": 1988, "Airbus A319-100": 1996, "Airbus A321-200": 1997,
+        "Airbus A330-200": 1998, "Airbus A330-300": 1994,
+        "De Havilland Canada Dash 8-400": 2000, "ATR 72-600": 2011, "ATR 72-500": 1997, "ATR 42-500": 1995,
+        "Embraer ERJ-190": 2005, "Embraer ERJ-175": 2005, "Embraer ERJ-170": 2004, "Embraer ERJ-195": 2006,
+        "Boeing 767-300F": 1995, "Boeing 767-300ER SF": 1995, "Boeing 767-300": 1986,
+        "Boeing 737-800F": 1998, "Boeing 737-400F": 1988, "Boeing 737-400": 1988,
+        "Boeing 757-200": 1983, "Boeing 777-300ER": 2004, "Boeing 777F": 2009, "Boeing 747-400F": 1993, "Boeing 747-8F": 2011
+    }
+    def _model_gen_bucket(intro_y):
+        if not intro_y:
+            return "N/D"
+        if intro_y >= 2016:
+            return "Nuova generazione (2016+)"
+        if intro_y >= 2005:
+            return "Generazione intermedia (2005-2015)"
+        return "Generazione storica (<2005)"
+
+    gen_classes = ["Nuova generazione (2016+)", "Generazione intermedia (2005-2015)", "Generazione storica (<2005)", "N/D"]
+    gen_totals = {c: {k: 0 for k in gen_classes} for c in ("all", "passeggeri", "cargo", "charter")}
     age_classes = ["0-5", "6-10", "11-15", "16-20", ">20", "N/D"]
     age_by_month = {}
     age_totals = {c: {k: 0 for k in age_classes} for c in ("all", "passeggeri", "cargo", "charter")}
@@ -1671,11 +1698,16 @@ def build_block_fleet(date_from, date_to):
         m_acc = age_by_month.setdefault(ym, {k: {c: 0 for c in age_classes} for k in ("all", "passeggeri", "cargo", "charter")})
         m_acc["all"][bucket] += n; m_acc[cat][bucket] += n
         age_totals["all"][bucket] += n; age_totals[cat][bucket] += n
+        intro_y = MODEL_INTRO_YEARS.get(model)
+        g_bucket = _model_gen_bucket(intro_y)
+        gen_totals["all"][g_bucket] += n
+        gen_totals[cat][g_bucket] += n
         for _ in range(n):
-            result[cat]["voli"].append({"compagnia": comp, "parent_company": parent, "modello": model, "motore": motore, "max_passeggeri": max_pax_val, "max_carico_kg": max_cargo_val, "built": built_y, "data": data_cal})
+            result[cat]["voli"].append({"compagnia": comp, "parent_company": parent, "modello": model, "motore": motore, "max_passeggeri": max_pax_val, "max_carico_kg": max_cargo_val, "built": built_y, "model_intro_year": intro_y, "model_generation": g_bucket, "data": data_cal})
 
     cov_pct = round(100.0 * known_f / total_f, 1) if total_f > 0 else 0.0
     result["age_trend"] = {"classes": age_classes, "by_month": [{"month": ym, **age_by_month[ym]} for ym in sorted(age_by_month.keys())], "totals": age_totals, "coverage": {"known_flights": known_f, "total_flights": total_f, "pct": cov_pct, "reliable": cov_pct >= 60.0}}
+    result["model_generation_trend"] = {"classes": gen_classes, "totals": gen_totals}
     logger.info(f"Fleet: passeggeri={len(result['passeggeri']['voli'])}, cargo={len(result['cargo']['voli'])}, charter+altri={len(result['charter']['voli'])}, age_coverage={cov_pct}%")
     return result
 
