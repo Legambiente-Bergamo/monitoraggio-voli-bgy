@@ -201,6 +201,18 @@ def _is_placeholder(name):
 # STILE CALLSIGN (v2.7.2)
 # -----------------------------------------------------------------------------
 
+_CALLSIGN_SENTINELS = {"UNKNOWN", "UNK", "N/D", "ND", "N.A.", "NA", "", "-"}
+_CALLSIGN_RE = re.compile(r"^[A-Z]{3}\d")        # ICAO-style: 3 lettere + cifra
+_CALLSIGN_RE_IATA = re.compile(r"^[A-Z0-9]{2}\d")  # IATA-style: 2 caratteri + cifra
+
+
+def _is_valid_callsign(cs):
+    # True solo per callsign con forma plausibile (es. RYR1234, AZA456)
+    if not cs or cs in _CALLSIGN_SENTINELS:
+        return False
+    return bool(_CALLSIGN_RE.match(cs) or _CALLSIGN_RE_IATA.match(cs))
+
+
 def _callsign_prefix_order(cs):
     """
     Determina l'ordine di ricerca dei prefissi in base allo stile del callsign.
@@ -357,10 +369,15 @@ def _load_openflights():
             for row in reader:
                 if len(row) < 6:
                     continue
-                name = row[1].strip()
-                icao = row[4].strip().upper()
-                if icao and icao != "\\N" and name:
+                name, iata, icao = row[1].strip(), row[3].strip().upper(), row[4].strip().upper()
+                active = (row[7].strip().upper() if len(row) > 7 else "Y") == "Y"
+                if not name:
+                    continue
+                if icao and len(icao) == 3 and icao.isalpha() and (active or icao not in _OPENFLIGHTS_DATA):
                     _OPENFLIGHTS_DATA[icao] = name
+                if iata and len(iata) == 2 and iata.isalnum() and (active or iata not in _OPENFLIGHTS_DATA):
+                    _OPENFLIGHTS_DATA[iata] = name
+        _OPENFLIGHTS_DATA.update({"KLJ": "KlasJet", "KJ": "KlasJet", "FHM": "Freebird Airlines Europe", "FYL": "Flying Group", "JFA": "Jetfly Aviation", "ENF": "ENAV", "EUW": "European Flight Service"})
         logger.info(f"📚 OpenFlights: {len(_OPENFLIGHTS_DATA)} compagnie caricate")
     except Exception as e:
         logger.error(f"❌ Errore parsing OpenFlights: {e}")
@@ -440,12 +457,20 @@ def get_parent_company(callsign):
 # Nota: T7 e ZK sono gestiti anche come prefissi in _PRIVATE_AIRLINES (DB).
 
 _REGISTRATION_PATTERNS = [
-    r'^N\d',           # US: N + cifra (es. N298W, N109ZT)
-    r'^HB[A-Z0-9]',    # Svizzera: HB + 4 caratteri (es. HBSHE)
-    r'^OE[A-Z0-9]',    # Austria: OE + 4 caratteri (es. OEGTR)
-    r'^CS[A-Z0-9]',    # Portogallo: CS + 4 caratteri (es. CS5780)
-    r'^T7[A-Z0-9]',    # San Marino: T7 + 3 caratteri (es. T7BSG)
-    r'^ZK[A-Z0-9]',    # Nuova Zelanda: ZK + 3 caratteri (es. ZKIGM)
+    r'^N\d',
+    r'^I[A-Z]{4}$',
+    r'^D[A-Z]{4}$',
+    r'^F[A-Z]{4}$',
+    r'^G[A-Z]{4}$',
+    r'^M[A-Z]{4}$',
+    r'^2[A-Z]{4}$',
+    r'^V[PQ][A-Z0-9]{3}$',
+    r'^HB[A-Z0-9]',
+    r'^OE[A-Z0-9]',
+    r'^CS[A-Z0-9]',
+    r'^T7[A-Z0-9]',
+    r'^ZK[A-Z0-9]',
+    r'^(PH|OO|EC|YL|ES|LY|SP|OK|OM|HA|YR|LZ|9H)[A-Z]{3}$',
 ]
 
 
@@ -507,29 +532,24 @@ def get_airline(callsign):
         if name:
             return name
 
-    # 4. Fallback: placeholder già esistente sul primary
-    name = _AIRLINES.get(primary_prefix)
-    if name:
-        return name
+    # 4a. OpenFlights solo per callsign con forma valida
+    if not _is_valid_callsign(cs):
+        return "Non identificato"
 
-    # 5. OpenFlights: risolvi l'ICAO corrispondente se il primary è IATA
-    icao_prefix = primary_prefix
-    if len(primary_prefix) == 2:
-        icao_prefix = _IATA_TO_ICAO.get(primary_prefix) or primary_prefix
-
-    if icao_prefix:
-        of_name = lookup_openflights(icao_prefix)
+    # 4. OpenFlights (ICAO + IATA) su tutti i candidati prima di qualsiasi placeholder
+    candidates = list(search_order)
+    if len(primary_prefix) == 2 and _IATA_TO_ICAO.get(primary_prefix):
+        candidates.insert(0, _IATA_TO_ICAO[primary_prefix])
+    for cand in candidates:
+        of_name = lookup_openflights(cand)
         if of_name:
-            logger.info(f"🌐 OpenFlights: {primary_prefix} ({icao_prefix}) -> {of_name}")
+            logger.info(f"?? OpenFlights: {primary_prefix} ({cand}) -> {of_name}")
             if config_manager.add_airline(primary_prefix, of_name):
                 _AIRLINES[primary_prefix] = of_name
             return of_name
 
-    # 6. Crea placeholder sul primary
-    new_name = f"Compagnia {primary_prefix}"
-    if config_manager.add_airline(primary_prefix, new_name):
-        _AIRLINES[primary_prefix] = new_name
-    return new_name
+    # 5. Diagnostica in memoria senza salvare placeholder nel DB
+    return f"Compagnia {primary_prefix}"
 
 
 # -----------------------------------------------------------------------------
@@ -591,7 +611,27 @@ def get_country(destination):
 # AIRCRAFT MODEL
 # -----------------------------------------------------------------------------
 
-def get_aircraft_model(callsign):
+_ICAO24_MODEL_CACHE = None
+
+def _get_icao24_model_map():
+    global _ICAO24_MODEL_CACHE
+    if _ICAO24_MODEL_CACHE is None:
+        try:
+            from bgy_core import bgy_db
+            ok, rows = bgy_db.execute_query(
+                "SELECT LOWER(TRIM(icao24)), model FROM aircraft_icao24_db WHERE model IS NOT NULL AND model NOT IN ('', 'N/D')"
+            )
+            _ICAO24_MODEL_CACHE = {r[0]: r[1] for r in rows} if ok and rows else {}
+        except Exception:
+            _ICAO24_MODEL_CACHE = {}
+    return _ICAO24_MODEL_CACHE
+
+def get_aircraft_model(callsign, icao24=None):
+    if icao24 and isinstance(icao24, str):
+        ic = icao24.strip().lower()
+        m = _get_icao24_model_map().get(ic)
+        if m:
+            return m
     if not callsign or not isinstance(callsign, str):
         return "N/D"
     cs = callsign.strip().upper()
