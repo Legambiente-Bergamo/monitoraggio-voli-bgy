@@ -10,7 +10,7 @@
 
       2) bgy_suite_YYYY-MM-DD.7z   (NON cifrato)
          Contenuto: codice + script + docs + config pubblica
-         Esclude: bgy_config/*.json (credenziali), bgy_data/, bgy_tests/, .git/
+         Esclude: bgy_config/*.json (credenziali), bgy_data/, .git/
          Esclude: file di backup (*.bak, *.bak_*, *.CORROTTO_*, *.patched,
                   *.avionio_ok, *.criterio_b_v2_ok, *.cross_source_ok, *.bak_tmp)
 
@@ -165,7 +165,7 @@ try {
             $archiveSuite `
             "bgy_core" "bgy_scanners" "bgy_reports" "bgy_exporters" `
             "bgy_gui" "bgy_utils" "bgy_tools" "bgy_ops" `
-            "bgy_docs" `
+            "bgy_docs" "bgy_tests" `
             "bgy_config\config_data.json" `
             "bgy_scheduler.py" "bgy_watchdog.py" "bgy_gui.py" `
             "bgy_avvia_headless.bat" "Avvia BGY.bat" `
