@@ -11,8 +11,10 @@ assorbito da bgy_scanner_radar.py (v2.9.5).
 """
 from .bgy_scanner_day import run_scan as run_day_scan
 from .bgy_scanner_radar import run_radar_scan
+from .bgy_scanner_airports import run_airports_scan
 
 __all__ = [
     'run_day_scan',
     'run_radar_scan',
+    'run_airports_scan',
 ]

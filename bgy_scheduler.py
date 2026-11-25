@@ -605,6 +605,13 @@ def job_daily():
     if datetime.now().day == 1:
         send_monthly_report()
 
+def job_airports_scan(scope="all"):
+    try:
+        from bgy_scanners.bgy_scanner_airports import run_airports_scan
+        res = run_airports_scan(scope=scope)
+        logger.info(f"?? Confronto aeroporti [{scope}]: {res.get('flights', 0)} record")
+    except Exception as e: logger.error(f"? Errore confronto aeroporti [{scope}]: {e}")
+
 def setup_scheduler():
     global _scheduler_started
     with _scheduler_lock:
@@ -626,6 +633,13 @@ def setup_scheduler():
     schedule.every(night_interval_sec).seconds.do(job_radar_scan)
     
     schedule.every().day.at(config.get("daily_report_time", "07:30")).do(job_daily)
+    ap_cfg = config_manager.get_airports_compare_config()
+    if ap_cfg.get("enabled", True):
+        for base_t in ap_cfg.get("scan_schedules", ["01:30", "07:30", "13:30", "19:30"]):
+            h, m = map(int, base_t.split(":"))
+            for idx, sc_name in enumerate(("lombardia", "italia", "europa", "extraeuropa")):
+                tm = (datetime(2000, 1, 1, h, m) + timedelta(minutes=idx * 5)).strftime("%H:%M")
+                schedule.every().day.at(tm).do(job_airports_scan, scope=sc_name)
 
 def run_scheduler_loop():
     if not acquire_scheduler_lock(): sys.exit(0)

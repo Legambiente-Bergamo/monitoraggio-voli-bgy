@@ -50,7 +50,7 @@ from datetime import datetime
 from bgy_core.bgy_logger import get_logger
 from bgy_core.bgy_paths import (
     CONFIG_DATA, CONFIG_MAIL, CONFIG_OPENSKY, CONFIG_GITHUB,
-    CONFIG_DATABASE,
+    CONFIG_DATABASE, CONFIG_AIRPORTS_COMPARE,
 )
 
 __version__ = "3.1.3"
@@ -138,6 +138,7 @@ class ConfigManager:
         self.configs['opensky'] = self._load_json(CONFIG_OPENSKY, self._default_opensky())
         self.configs['github'] = self._load_json(CONFIG_GITHUB, self._default_github())
         self.configs['database'] = self._load_json(CONFIG_DATABASE, self._default_database())
+        self.configs['airports_compare'] = self._load_json(CONFIG_AIRPORTS_COMPARE, self._default_airports_compare())
         self._cache = {}
 
     def reload(self):
@@ -352,6 +353,9 @@ class ConfigManager:
             "application_name": "BGY Monitoring Suite",
         }
 
+    def _default_airports_compare(self):
+        return {'enabled': True, 'source': 'avionio', 'airports': []}
+
     def _default_assaeroporti(self):
         return {
             "source_url": "https://assaeroporti.com/statistiche/",
@@ -495,6 +499,9 @@ class ConfigManager:
             logger.error(f"❌ get_alert_messages: {e}")
         self._cache['alert_messages'] = result
         return result
+
+    def get_airports_compare_config(self):
+        return self.configs.get('airports_compare', self._default_airports_compare())
 
     def get_assaeroporti_config(self):
         if 'assaeroporti' in self._cache:

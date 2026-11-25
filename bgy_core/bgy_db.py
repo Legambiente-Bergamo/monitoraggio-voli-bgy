@@ -222,6 +222,52 @@ ALTER TABLE h24_reports ADD COLUMN IF NOT EXISTS pista_fonte VARCHAR(20);
 ALTER TABLE nightly_reports ADD COLUMN IF NOT EXISTS logic_version VARCHAR(20);
 ALTER TABLE h24_reports ADD COLUMN IF NOT EXISTS logic_version VARCHAR(20);
 
+
+CREATE TABLE IF NOT EXISTS airport_compare_flights (
+    id SERIAL PRIMARY KEY,
+    airport_iata VARCHAR(4) NOT NULL,
+    data_riferimento DATE NOT NULL,
+    tipo_movimento VARCHAR(1) NOT NULL,
+    callsign_volo VARCHAR(20) NOT NULL,
+    orario_schedulato TIME NOT NULL,
+    orario_effettivo TIME,
+    ritardo_minuti INTEGER,
+    stato_volo TEXT,
+    compagnia_aerea TEXT,
+    destinazione_origine TEXT,
+    destinazione_iata VARCHAR(4),
+    categoria_volo VARCHAR(20) DEFAULT 'passeggeri',
+    is_notturno BOOLEAN NOT NULL DEFAULT FALSE,
+    is_codeshare BOOLEAN NOT NULL DEFAULT FALSE,
+    fonte VARCHAR(30) DEFAULT 'avionio',
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE (airport_iata, data_riferimento, tipo_movimento, callsign_volo, orario_schedulato)
+);
+CREATE INDEX IF NOT EXISTS idx_ac_flights_airport_date ON airport_compare_flights (airport_iata, data_riferimento);
+CREATE INDEX IF NOT EXISTS idx_ac_flights_date ON airport_compare_flights (data_riferimento);
+
+CREATE TABLE IF NOT EXISTS airport_compare_daily (
+    id SERIAL PRIMARY KEY,
+    airport_iata VARCHAR(4) NOT NULL,
+    data_riferimento DATE NOT NULL,
+    movimenti_totali INTEGER NOT NULL DEFAULT 0,
+    decolli_totali INTEGER NOT NULL DEFAULT 0,
+    atterraggi_totali INTEGER NOT NULL DEFAULT 0,
+    movimenti_notturni INTEGER NOT NULL DEFAULT 0,
+    decolli_notturni INTEGER NOT NULL DEFAULT 0,
+    atterraggi_notturni INTEGER NOT NULL DEFAULT 0,
+    movimenti_cargo INTEGER NOT NULL DEFAULT 0,
+    movimenti_linea INTEGER NOT NULL DEFAULT 0,
+    movimenti_charter INTEGER NOT NULL DEFAULT 0,
+    voli_con_ritardo_calc INTEGER NOT NULL DEFAULT 0,
+    ritardo_medio_min REAL,
+    voli_in_ritardo_15 INTEGER NOT NULL DEFAULT 0,
+    scan_count INTEGER NOT NULL DEFAULT 1,
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE (airport_iata, data_riferimento)
+);
+CREATE INDEX IF NOT EXISTS idx_ac_daily_date ON airport_compare_daily (data_riferimento);
+
 -- v2.12.2: Drop esplicito delle viste per permettere l'aggiunta di colonne
 DROP VIEW IF EXISTS v_h24_report;
 DROP VIEW IF EXISTS v_daily_report;
