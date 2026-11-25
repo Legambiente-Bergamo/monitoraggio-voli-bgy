@@ -270,8 +270,12 @@ def publish_json(local_json_path):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     remote_filename = f"{base_name}_{timestamp}{ext}"
 
-    # Carica il nuovo file (non cancelliamo nulla prima)
+    # Carica il nuovo file (con fallback .txt se WP blocca MIME .json)
     ok, media_id, source_url = _upload_media(local_json_path, remote_filename)
+    if not ok and ext.lower() == ".json":
+        ext = ".txt"
+        remote_filename = f"{base_name}_{timestamp}{ext}"
+        ok, media_id, source_url = _upload_media(local_json_path, remote_filename)
     if not ok:
         return False, source_url or "Upload fallito", None
 
