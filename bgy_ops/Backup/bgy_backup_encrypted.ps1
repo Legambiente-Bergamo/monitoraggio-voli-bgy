@@ -88,7 +88,7 @@ function Send-BackupAlert {
 # START
 # =============================================================================
 
-Write-Log "===== AVVIO BACKUP CIFRATO (v1.0.2) ====="
+Write-Log "===== AVVIO BACKUP CIFRATO (v1.0.3) ====="
 $exitCode = 0
 $dateStr = Get-Date -Format "yyyy-MM-dd"
 
@@ -122,6 +122,15 @@ try {
     # Crea cartella temporanea
     if (Test-Path $TmpDir) { Remove-Item $TmpDir -Recurse -Force }
     New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
+
+    # Pre-check rclone (v1.0.3): verifica connessione a Drive prima di creare gli archivi
+    Write-Log "Pre-check rclone: verifica connessione a Drive..."
+    & $Rclone lsd gdrive: --max-depth 1 --log-level ERROR 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Send-BackupAlert "Pre-check rclone fallito (exit $LASTEXITCODE): Drive non raggiungibile o token scaduto"
+        throw "Pre-check rclone fallito (exit $LASTEXITCODE)"
+    }
+    Write-Log "Pre-check rclone: OK"
 
     # -------------------------------------------------------------------------
     # 2) Archivio 1 - CIFRATO (credenziali + XML task)
