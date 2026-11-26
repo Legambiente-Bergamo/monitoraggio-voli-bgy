@@ -19,6 +19,12 @@
     Eseguito dal task di sistema BGY_BackupEncrypted (LogonType=S4U).
 
 .VERSION
+    v1.0.3 (SEC-04-bis, 26/11/2026):
+        - NEW: pre-check rclone prima della creazione degli archivi.
+          Esegue 'rclone lsd gdrive: --max-depth 1'; se fallisce (Drive non
+          raggiungibile o token scaduto) invia Send-BackupAlert e interrompe.
+        - NEW: la cartella bgy_tests e' inclusa nell'archivio suite.
+
     v1.0.2 (SEC-04-bis, 11/11/2026):
         - FIX: rimosso "bgy_supervisor.ps1" dalla lista root. Il file e' stato
           spostato in bgy_ops/bgy_supervisor.ps1 (Addendum 15) ed e' gia'
