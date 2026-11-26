@@ -465,7 +465,7 @@ def fill_unknown_icao24_turnaround(df):
             updated += 1
 
     if updated > 0:
-        print(f"? Turnaround ICAO24: recuperati {updated} decolli con vincoli stretti.")
+        logger.info(f"Turnaround ICAO24: recuperati {updated} decolli con vincoli stretti.")
     return df
 
 
@@ -499,7 +499,7 @@ def fill_unknown_runways_icao24(df):
                 updated += 1
 
     if updated > 0:
-        print(f"✅ DATA-26: Recuperati {updated} decolli N/D tramite icao24.")
+        logger.info(f"DATA-26: Recuperati {updated} decolli N/D tramite icao24.")
     return df
 
 def match_extreme_anomalies(df_sched, df_radar, session_date):
@@ -562,7 +562,7 @@ def match_extreme_anomalies(df_sched, df_radar, session_date):
             updated_count += 1
 
     if updated_count > 0:
-        print(f"⚠️ DATA-33: Recuperati {updated_count} voli con ritardo estremo (>3 ore).")
+        logger.info(f"DATA-33: Recuperati {updated_count} voli con ritardo estremo (>3 ore).")
     
     if 'ts_dt' in df_radar.columns: df_radar.drop(columns=['ts_dt'], inplace=True)
     if 'cs_clean' in df_radar.columns: df_radar.drop(columns=['cs_clean'], inplace=True)
