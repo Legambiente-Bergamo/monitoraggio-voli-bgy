@@ -1439,6 +1439,7 @@ def generate_h24_report(date_str=None):
     result_df = _dedup_by_key(result_df)
     result_df = fill_unknown_icao24_turnaround(result_df)
     result_df = fill_unknown_runways_icao24(result_df)
+    result_df = match_extreme_anomalies(result_df, radar_df, date_norm)
 
     result_df = _sort_report_chronologically(result_df, date_norm)
 
@@ -1454,7 +1455,7 @@ def generate_h24_report(date_str=None):
         'compagnia_aerea', 'modello_aereo', 'orario_schedulato', 'timestamp',
         'pista', 'pista_fonte', 'fase_volo', 'direzione', 'quota_ft', 'rotta_deg',
         'distanza_km', 'paese', 'matched_score', 'icao24', 'icao24_fonte', 'icao24_confidence',
-        'stima_passeggeri', 'stima_rumore_db', 'is_scheduled', 'logic_version'
+        'stima_passeggeri', 'stima_rumore_db', 'anomalia_estrema', 'is_scheduled', 'logic_version'
     ]
     for col in final_columns:
         if col not in result_df.columns: result_df[col] = ''
