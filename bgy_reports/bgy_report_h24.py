@@ -46,6 +46,10 @@ BGY_LON = 9.7042
 
 MATCH_WINDOW_BEFORE_MIN = 15
 MATCH_WINDOW_BEFORE_MIN_AVIONIO = 60
+
+# Scansione diurna: orario schedulato oltre questa distanza nel passato, con stato
+# generico o Cancellato, appartiene al giorno successivo (tabellone SACBO 20+ ore).
+SCHED_PAST_WINDOW_MIN = 180
 MATCH_WINDOW_AFTER_MIN = 60
 MATCH_WINDOW_WIDE_BEFORE_MIN = 60
 RADAR_DEDUP_WINDOW_MIN = 15
@@ -1129,6 +1133,15 @@ def load_scheduled_flights_h24(date_str, radar_df=None):
                 else:
                     if sched_norm < '06:00':
                         continue  # Volo di domani mattina
+                    # Volo di domani gia' pubblicato sul tabellone (orizzonte fino a 20+ ore).
+                    # Si scarta solo con stato generico (rank >= 3) o "Cancellato":
+                    # i voli di oggi in ritardo/imbarco (rank 2) o gia' operati (rank 1) restano.
+                    scan_min = _time_to_minutes(scan_hhmm)
+                    sched_min_f = _time_to_minutes(sched_norm)
+                    if (scan_min is not None and sched_min_f is not None
+                            and sched_min_f < scan_min - SCHED_PAST_WINDOW_MIN
+                            and (stato_rank >= 3 or stato_norm == 'Cancellato')):
+                        continue
                     # Evita falsi orfani mattutini pubblicati sul tabellone notturno dopo le 22:00 (es. FR1853)
                     if scan_hhmm >= '22:00' and sched_norm < '18:00' and stato_rank >= 3:
                         continue
@@ -1256,10 +1269,8 @@ def load_avionio_scheduled_h24(date_str):
         SELECT callsign_volo, tipo_movimento, orario_schedulato, orario_effettivo,
                stato_volo, destinazione_origine, codice_iata, compagnia_aerea
         FROM flights_avionio
-        WHERE (COALESCE(data_calendario, data_riferimento) = %s AND orario_schedulato >= '06:00')
-           OR (COALESCE(data_calendario, data_riferimento) = %s::date + 1 AND orario_schedulato < '06:00')
-           OR (COALESCE(data_calendario, data_riferimento) = %s AND orario_schedulato IS NULL)
-    """, (date_norm, date_norm, date_norm))
+        WHERE COALESCE(data_calendario, data_riferimento) = %s
+    """, (date_norm,))
     if not ok: return pd.DataFrame()
     filtered = []
     for r in rows:
@@ -1447,7 +1458,7 @@ def generate_h24_report(date_str=None):
     out_path = os.path.join(OUTPUT_CSV_DIR, f"report_h24_{date_norm}.csv")
 
     result_df['data_calendario'] = date_norm
-    result_df['logic_version'] = "1.0.16"
+    result_df['logic_version'] = "1.0.17"
 
     final_columns = [
         'data_calendario', 'callsign', 'tipo_movimento', 'direzione_sacbo',
