@@ -451,25 +451,11 @@ def import_avionio_file(filepath, scan_id=None):
         callsign = safe_str(r.get("callsign_volo"), "")
         if not callsign: continue
         sched = safe_time(r.get("orario_schedulato"))
-        # data_calendario dalla colonna "data" del CSV (es. "24 Nov"); anno piu' vicino
-        # alla data del file. Fallback: data del file (comportamento precedente).
-        MESI_AV = {"Jan":1,"Feb":2,"Mar":3,"Apr":4,"May":5,"Jun":6,"Jul":7,"Aug":8,"Sep":9,"Oct":10,"Nov":11,"Dec":12}
-        cal_row = None
-        m_data = re.match(r'^(\d{1,2}) ([A-Z][a-z]{2})$', (r.get("data") or "").strip())
-        if m_data and m_data.group(2) in MESI_AV:
-            g_, m_ = int(m_data.group(1)), MESI_AV[m_data.group(2)]
-            fd = datetime.strptime(date_str, "%Y-%m-%d").date()
-            cand = []
-            for y_ in (fd.year - 1, fd.year, fd.year + 1):
-                try: cand.append(datetime(y_, m_, g_).date())
-                except ValueError: pass
-            if cand: cal_row = min(cand, key=lambda c: abs((c - fd).days)).strftime("%Y-%m-%d")
-        if cal_row is None: cal_row = date_str
-        data_rif_row = cal_row
+        data_rif_row = date_str
         if sched:
             hh_sched = int(sched.split(":")[0])
-            if hh_sched < 6: data_rif_row = (datetime.strptime(cal_row, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-        params.append((scan_id, callsign, safe_str(r.get("tipo_movimento"), ""), safe_str(r.get("destinazione_origine"), ""), sched, safe_time(r.get("orario_effettivo")), safe_str(r.get("stato_volo"), ""), safe_str(r.get("codice_iata"), ""), safe_str(r.get("compagnia_aerea"), ""), scan_ts, data_rif_row, cal_row))
+            if hh_sched < 6: data_rif_row = (datetime.strptime(date_str, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+        params.append((scan_id, callsign, safe_str(r.get("tipo_movimento"), ""), safe_str(r.get("destinazione_origine"), ""), sched, safe_time(r.get("orario_effettivo")), safe_str(r.get("stato_volo"), ""), safe_str(r.get("codice_iata"), ""), safe_str(r.get("compagnia_aerea"), ""), scan_ts, data_rif_row, date_str))
     if not params: return False, 0, 0
     total_inserted = 0
     for i in range(0, len(params), BATCH_SIZE):
