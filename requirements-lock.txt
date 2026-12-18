@@ -1,0 +1,36 @@
+# Versioni esatte provate sul PC temporaneo (pip freeze, Python 3.12.9), generato il 18/12/2026.
+# Installazione: python -m pip install -r requirements-lock.txt
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+contourpy==1.4.0
+cycler==0.12.1
+et_xmlfile==2.0.0
+fonttools==4.69.1
+greenlet==3.5.6
+idna==3.22
+kiwisolver==1.5.1
+lxml==5.4.0
+matplotlib==3.11.2
+numpy==2.5.5
+openpyxl==3.1.5
+packaging==26.4
+pandas==2.3.3
+pillow==13.0.0
+pip_system_certs==5.3
+playwright==1.66.0
+playwright-stealth==2.0.3
+psycopg==3.3.10
+psycopg-binary==3.3.10
+pyparsing==3.3.3
+python-dateutil==4.0.0
+python-docx==1.2.0
+pytz==2026.6
+reportlab==4.5.1
+requests==2.34.2
+schedule==1.2.2
+seaborn==0.13.2
+soupsieve==4.1.4
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0

@@ -97,3 +97,6 @@ _quarantena/
 
 _wp_staging/
 bgy_data/aircraft_built_cache.json
+
+# Eccezione (ripristino 18/12/2026): modulo a copia unica usato da job_daily
+!bgy_tools/check_sacbo_pista28.py
