@@ -1,6 +1,11 @@
 """
 bgy_scheduler.py - Pianificatore ed Orchestratore automatico.
-Versione 2.8.14
+Versione 2.8.15
+
+Modifiche v2.8.15 (18/12/2026, ripristino post-ransomware):
+- G1: decoratore _job_guard su tutti i job; ciclo principale protetto.
+- G2: rilascio del lock in uscita, solo se contiene il PID di questo processo.
+- G3: passi di job_daily protetti con _safe_step.
 
 Novità v2.8.14 (20/10/2026):
 - Radar misto: 5 secondi di notte, 2 minuti di giorno.
@@ -20,6 +25,8 @@ import json
 import re
 import time
 import threading
+import functools
+import traceback
 import subprocess as sp
 import pandas as pd
 from datetime import datetime, timedelta
@@ -59,6 +66,28 @@ RECOVERY_MAX_AGE_DAYS = 7
 BACKUP_MAX_AGE_HOURS = 36
 
 WARNING_ONLY_CHECKS = {'avionio_confronto', 'backup', 'h24_enrichment', 'sacbo_pista28_check', 'sacbo_pista28_compare', 'unresolved_airlines'}
+
+
+def _job_guard(func):
+    """G1 (ripristino 18/12/2026): registra le eccezioni di un job senza fermare lo scheduler.
+    Restituisce il valore del job (necessario per schedule.CancelJob); KeyboardInterrupt passa."""
+    @functools.wraps(func)
+    def _wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except Exception as e:
+            logger.error(f"[G1] Eccezione non gestita nel job {func.__name__}: {e}\n{traceback.format_exc()}")
+            return None
+    return _wrapper
+
+
+def _safe_step(label, default, func, *args, **kwargs):
+    """G3 (ripristino 18/12/2026): esegue un passo di job_daily; in caso di eccezione la registra e restituisce default."""
+    try:
+        return func(*args, **kwargs)
+    except Exception as e:
+        logger.error(f"[G3] Errore nel passo {label} di job_daily: {e}\n{traceback.format_exc()}")
+        return default
 
 
 def _heartbeat_loop():
@@ -132,6 +161,19 @@ def acquire_scheduler_lock():
     logger.info(f"🔒 Lock scheduler acquisito (PID {my_pid})")
     return True
 
+def _release_scheduler_lock():
+    """G2 (ripristino 18/12/2026): rimuove il lock in uscita, solo se contiene il PID di questo processo."""
+    try:
+        my_pid = os.getpid()
+        lock_pid = _read_lock_pid()
+        if lock_pid == my_pid:
+            os.remove(SCHEDULER_LOCK_FILE)
+            logger.info(f"[G2] Lock scheduler rilasciato (PID {my_pid})")
+        elif lock_pid is not None:
+            logger.warning(f"[G2] Lock non rilasciato: contiene il PID {lock_pid}, non {my_pid}")
+    except Exception as e:
+        logger.error(f"[G2] Errore rilascio lock: {e}")
+
 def _run_avionio_scan():
     try:
         from bgy_scanners.bgy_scanner_alt import run_scan_alt
@@ -176,6 +218,7 @@ def cleanup_old_avionio(days=7):
     except Exception as e:
         return 0
 
+@_job_guard
 def job_web_export():
     web_cfg = _cfg_web_export()
     days = int(web_cfg.get("days_default", 90))
@@ -411,6 +454,7 @@ def _get_session_screenshots(session_date):
     dep = _find("board_dep", "23-00"); arr = _find("board_arr", "23-00")
     return dep, arr
 
+@_job_guard
 def job_scan(slot=None):
     logger.info(f"📡 Scansione SACBO diurna... (slot {slot})")
     try:
@@ -420,6 +464,7 @@ def job_scan(slot=None):
         else: _schedule_recovery(f"{datetime.now().strftime('%Y-%m-%d')} {slot}")
     except Exception as e: logger.error(f"❌ Eccezione scansione diurna: {e}")
 
+@_job_guard
 def job_sacbo_night_scan(slot=None):
     if not config_manager.get_data_config().get("sacbo_night_scan_enabled", True): return
     logger.info(f"🌙 Scansione SACBO notturna... (slot {slot})")
@@ -430,12 +475,14 @@ def job_sacbo_night_scan(slot=None):
         else: _schedule_recovery(f"{night_session_date(datetime.now())} {slot}")
     except Exception as e: logger.error(f"❌ Eccezione scansione notturna: {e}")
 
+@_job_guard
 def job_recovery_scan(slot_key=None):
     if not slot_key: return
     schedule.clear(_recovery_tag(slot_key))
     try: run_day_scan(is_recovery=True, recovered_slot=slot_key)
     except Exception as e: logger.error(f"❌ Errore recupero: {e}")
 
+@_job_guard
 def job_radar_scan():
     """
     v2.8.14: Esegue il radar con logica mista.
@@ -453,20 +500,21 @@ def job_radar_scan():
                 run_radar_scan()
     except Exception as e: logger.error(f"❌ Eccezione scansione radar: {e}")
 
+@_job_guard
 def job_daily():
     logger.info("📊 Avvio routine giornaliera...")
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     
-    cfg_ok, cfg_msg = _check_config_load_status()
+    cfg_ok, cfg_msg = _safe_step("config_load", (False, "Eccezione: vedi log"), _check_config_load_status)
     logger.info(f"{'✅' if cfg_ok else '⚠️'} Config load: {cfg_msg}")
     
-    sacbo_ok, sacbo_msg = check_sacbo_acquisition(yesterday)
-    daily_path, daily_msg = generate_daily_report(yesterday)
+    sacbo_ok, sacbo_msg = _safe_step("sacbo_acquisition", (False, "Eccezione: vedi log"), check_sacbo_acquisition, yesterday)
+    daily_path, daily_msg = _safe_step("report_diurno", (None, "Eccezione: vedi log"), generate_daily_report, yesterday)
     daily_ok = daily_path is not None and os.path.exists(daily_path)
     logger.info(f"{'✅' if daily_ok else '❌'} Report diurno: {daily_msg}")
     
-    night_ok, night_msg = check_night_acquisition(yesterday)
-    nightly_path, nightly_msg = generate_nightly_report(yesterday)
+    night_ok, night_msg = _safe_step("night_acquisition", (False, "Eccezione: vedi log"), check_night_acquisition, yesterday)
+    nightly_path, nightly_msg = _safe_step("report_notturno", (None, "Eccezione: vedi log"), generate_nightly_report, yesterday)
     nightly_ok = nightly_path is not None and os.path.exists(nightly_path)
     logger.info(f"{'✅' if nightly_ok else '❌'} Report notturno: {nightly_msg}")
 
@@ -477,7 +525,7 @@ def job_daily():
         except Exception as e:
             logger.error(f"❌ Errore arricchimento piste: {e}")
 
-    h24_path, h24_msg = generate_h24_report(yesterday)
+    h24_path, h24_msg = _safe_step("report_h24", (None, "Eccezione: vedi log"), generate_h24_report, yesterday)
     h24_ok = h24_path is not None and os.path.exists(h24_path)
     logger.info(f"{'✅' if h24_ok else '❌'} Report H24: {h24_msg}")
 
@@ -517,11 +565,11 @@ def job_daily():
         ua_ok, ua_msg = check_unresolved_airlines(days_threshold=30)
     except Exception as e: ua_ok = True; ua_msg = str(e)
 
-    sc_ok, sc_msg = check_scanner_day_status()
+    sc_ok, sc_msg = _safe_step("scanner_day_status", (False, "Eccezione: vedi log"), check_scanner_day_status)
     
     av_ok = True; av_msg = "Non tentato"
     if _cfg_avionio().get("enabled", True):
-        _run_avionio_scan(); av_ok, av_msg = _run_avionio_comparison(trigger="daily")
+        _safe_step("avionio_scan", False, _run_avionio_scan); av_ok, av_msg = _safe_step("avionio_confronto", (True, "Eccezione: vedi log"), _run_avionio_comparison, trigger="daily")
     
     stats_data = {"nightly": None}; non_classified_flights = []
     try:
@@ -530,7 +578,7 @@ def job_daily():
         non_classified_flights = get_non_classified_flights(yesterday)
     except: pass
 
-    dep_shot, arr_shot = _get_session_screenshots(yesterday)
+    dep_shot, arr_shot = _safe_step("screenshot", (None, None), _get_session_screenshots, yesterday)
     screenshot_paths = [p for p in (dep_shot, arr_shot) if p]
 
     try:
@@ -540,8 +588,8 @@ def job_daily():
         db_svc_msg = f"OK ({status})" if db_svc_ok else f"KO ({status})"
     except Exception as e: db_svc_ok = True; db_svc_msg = str(e)
 
-    bk_ok, bk_msg = check_backup()
-    sync_backup_check = _run_sync_backup_check()
+    bk_ok, bk_msg = _safe_step("backup", (False, "Eccezione: vedi log"), check_backup)
+    sync_backup_check = _safe_step("sync_backup_check", None, _run_sync_backup_check)
 
     checks = {
         'config_load': (cfg_ok, cfg_msg),
@@ -585,7 +633,7 @@ def job_daily():
         logger.warning(f"Errore recupero data_quality_warnings: {e}")
         dq_warnings = []
 
-    send_daily_status(
+    _safe_step("send_daily_status", None, send_daily_status,
         overall_success, "",
         checks=checks, stats=stats_data, screenshot_paths=screenshot_paths,
         night_import_failed=night_import_failed,
@@ -603,8 +651,9 @@ def job_daily():
     except Exception as e: logger.error(f"❌ Errore pulizia Avionio: {e}")
 
     if datetime.now().day == 1:
-        send_monthly_report()
+        _safe_step("report_mensile", None, send_monthly_report)
 
+@_job_guard
 def job_airports_scan(scope="all"):
     try:
         from bgy_scanners.bgy_scanner_airports import run_airports_scan
@@ -644,17 +693,23 @@ def setup_scheduler():
 def run_scheduler_loop():
     if not acquire_scheduler_lock(): sys.exit(0)
     
-    threading.Thread(target=_heartbeat_loop, daemon=True).start()
-    logger.info("💓 Heartbeat thread avviato.")
-    
-    setup_scheduler()
-    try: _check_and_schedule_recovery("startup")
-    except: pass
-    try: job_radar_scan()
-    except: pass
-    while True:
-        schedule.run_pending()
-        time.sleep(1)
+    try:
+        threading.Thread(target=_heartbeat_loop, daemon=True).start()
+        logger.info("💓 Heartbeat thread avviato.")
+
+        setup_scheduler()
+        try: _check_and_schedule_recovery("startup")
+        except Exception as e: logger.error(f"[G1] Errore controllo recupero in avvio: {e}")
+        try: job_radar_scan()
+        except Exception as e: logger.error(f"[G1] Errore primo giro radar: {e}")
+        while True:
+            try:
+                schedule.run_pending()
+            except Exception as e:
+                logger.error(f"[G1] Eccezione nel ciclo principale: {e}\n{traceback.format_exc()}")
+            time.sleep(1)
+    finally:
+        _release_scheduler_lock()
 
 if __name__ == "__main__":
     run_scheduler_loop()
