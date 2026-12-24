@@ -1,4 +1,5 @@
 # bgy_backup_db.ps1
+# P1 21/12/2026: rclone cercato automaticamente (PATH, WinGet, Program Files); mail con il Python della .venv
 # Esegue il dump di PostgreSQL, verifica l'integrita, applica la retention
 # locale e remota, carica su Google Drive tramite rclone.
 # In caso di errore, invia una notifica email immediata.
@@ -8,6 +9,30 @@ $LogFile      = Join-Path $ProjectRoot "bgy_data\bgy_logs\backup.log"
 $PgDump       = "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe"
 $PgRestore    = "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe"
 $RcloneRemote = "gdrive:BGY_Backup"
+
+function Find-Rclone([string]$Esplicito) {
+    # P1 21/12/2026: parametro, PATH, WinGet (Links e Packages), Program Files
+    if ($Esplicito) {
+        if (Test-Path -LiteralPath $Esplicito -PathType Leaf) { return $Esplicito }
+        return ''
+    }
+    $gc = Get-Command rclone.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gc) { return $gc.Source }
+    $cand = New-Object System.Collections.Generic.List[string]
+    if ($env:LOCALAPPDATA) { $cand.Add((Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\rclone.exe")) }
+    if ($env:ProgramFiles) { $cand.Add((Join-Path $env:ProgramFiles "rclone\rclone.exe")) }
+    foreach ($c in $cand) { if (Test-Path -LiteralPath $c -PathType Leaf) { return $c } }
+    if ($env:LOCALAPPDATA) {
+        $pkg = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
+        if (Test-Path -LiteralPath $pkg) {
+            $f = Get-ChildItem -LiteralPath $pkg -Filter "rclone.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) { return $f.FullName }
+        }
+    }
+    return ''
+}
+
+$Rclone = Find-Rclone ''
 
 $DbUser = "bgy_user"
 $DbName = "bgy_monitoring"
@@ -23,13 +48,13 @@ function Write-Log($msg) {
 function Send-FailureAlert($reason) {
     # Chiama il mailer Python per inviare l'email di allarme
     try {
-        $py = "py"
-        $pyArgs = @(
-            "-3.12", "-c",
-            "from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert('$reason')"
-        )
+        $py = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+        if (-not (Test-Path -LiteralPath $py)) { throw "Python della .venv non trovato: $py" }
+        $env:BGY_ALERT_REASON = [string]$reason
+        $pyArgs = @("-c", "import os; from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert(os.environ.get('BGY_ALERT_REASON', ''))")
         Set-Location $ProjectRoot
         & $py $pyArgs 2>&1 | Out-Null
+        Remove-Item Env:BGY_ALERT_REASON -ErrorAction SilentlyContinue
         Write-Log "Email di allarme inviata."
     } catch {
         Write-Log "Impossibile inviare email di allarme: $_"
@@ -85,7 +110,8 @@ foreach ($f in $oldFiles) {
 # 4. Upload su Google Drive
 Write-Log "Upload su Google Drive: $RcloneRemote"
 try {
-    & rclone copy $dumpFile $RcloneRemote --log-file $LogFile --log-level INFO 2>&1 | Out-Null
+    if (-not $Rclone) { throw "rclone non trovato (PATH, WinGet, Program Files)" }
+    & $Rclone copy $dumpFile $RcloneRemote --log-file $LogFile --log-level INFO 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "rclone copy ha restituito codice $LASTEXITCODE"
     }
@@ -100,7 +126,7 @@ try {
 # 5. Retention remota
 Write-Log "Retention remota su Google Drive..."
 try {
-    & rclone delete $RcloneRemote --min-age "${RetentionDays}d" --log-file $LogFile --log-level INFO 2>&1 | Out-Null
+    & $Rclone delete $RcloneRemote --min-age "${RetentionDays}d" --log-file $LogFile --log-level INFO 2>&1 | Out-Null
     Write-Log "Retention remota completata."
 } catch {
     Write-Log "ATTENZIONE: retention remota fallita: $_"

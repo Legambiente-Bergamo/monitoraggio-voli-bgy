@@ -1691,7 +1691,7 @@ def build_block_fleet(date_from, date_to):
             continue
 
         built_y = built_by_icao.get(icao24)
-        bucket = _age_bucket(built_y, int(data_cal[:4]) if data_cal else 2026)
+        bucket = _age_bucket(built_y, int(data_cal[:4]) if data_cal else datetime.now().year)
         total_f += n
         if built_y: known_f += n
         ym = data_cal[:7] if data_cal else "N/D"

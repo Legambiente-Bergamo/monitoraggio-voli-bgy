@@ -651,7 +651,12 @@ def job_daily():
     except Exception as e: logger.error(f"❌ Errore pulizia Avionio: {e}")
 
     if datetime.now().day == 1:
-        _safe_step("report_mensile", None, send_monthly_report)
+        # Resoconti mensili diurno e notturno (W5, difetti 5-6)
+        for tipo_mensile in ("daily", "nightly"):
+            esito_mensile = _safe_step("report_mensile_" + tipo_mensile, None,
+                                       send_monthly_report, None, tipo_mensile)
+            if not esito_mensile:
+                logger.error(f"Report mensile {tipo_mensile} NON inviato (esito: {esito_mensile}): vedi le righe precedenti del log")
 
 @_job_guard
 def job_airports_scan(scope="all"):

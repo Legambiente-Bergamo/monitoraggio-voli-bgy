@@ -1,9 +1,14 @@
 ﻿"""
 bgy_reports/bgy_report_month.py - Report mensile con grafici.
-Versione 2.5.1
+Versione 2.6.0
 - doppia lettura: report_{daily,nightly}_YYYY-MM-DD.csv e YYYYMMDD.csv
 - output: report_monthly_{daily,nightly}_YYYY-MM.csv
 - grafici incorporati in base64 nel report HTML
+
+Fix v2.6.0 (W5, 12/2026):
+- send_monthly_report: default = mese precedente (prima: mese corrente).
+- Sezione tecnica sul mese richiesto (prima: ottobre 2026 fisso).
+- Import di date e timedelta; nomi dei report con suffisso Z accettati.
 
 Fix v2.5.1:
 - Rimossi import inutilizzati da bgy_core.bgy_dates
@@ -16,7 +21,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
-from datetime import datetime
+from datetime import datetime, date, timedelta
 import numpy as np
 
 from bgy_core import get_logger
@@ -43,6 +48,22 @@ def _month_label(year_month):
         return year_month
 
 
+def _previous_month():
+    """Mese precedente a quello corrente, formato YYYY-MM."""
+    primo_giorno = datetime.now().replace(day=1)
+    return (primo_giorno - timedelta(days=1)).strftime("%Y-%m")
+
+
+def _month_bounds(year_month):
+    """Primo e ultimo giorno (date) del mese, da YYYY-MM o YYYYMM."""
+    ym = str(year_month).strip().replace("-", "")
+    y = int(ym[:4])
+    m = int(ym[4:6])
+    primo = date(y, m, 1)
+    succ = date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)
+    return primo, succ - timedelta(days=1)
+
+
 def _get_file_prefix(report_type):
     return "report_daily_" if report_type == 'daily' else "report_nightly_"
 
@@ -50,6 +71,8 @@ def _get_file_prefix(report_type):
 def _extract_date_from_report(filename, prefix):
     """Estrae YYYY-MM-DD da report_{daily,nightly}_XXX.csv, accetta nuovo e vecchio."""
     base = filename.replace(prefix, "").replace(".csv", "")
+    if base.endswith("Z"):
+        base = base[:-1]
     if len(base) == 10 and base[4] == "-" and base[7] == "-":
         return base
     if len(base) == 8 and base.isdigit():
@@ -420,7 +443,8 @@ def generate_month_report(year_month=None, report_type='daily'):
 
 def send_monthly_report(year_month=None, report_type='daily'):
     if not year_month:
-        year_month = datetime.now().strftime("%Y-%m")
+        # Default: mese precedente (il job mensile gira il giorno 1)
+        year_month = _previous_month()
     tipo_label = "Giornaliero" if report_type == 'daily' else "Notturno"
     logger.info(f"?? Invio report mensile {tipo_label} per {year_month}")
 
@@ -442,7 +466,8 @@ def send_monthly_report(year_month=None, report_type='daily'):
     from bgy_core.bgy_mailer import _format_monthly_technical_section
     tech_section = ""
     try:
-        tech_stats = get_monthly_technical_stats(date(2026, 10, 1), date(2026, 10, 31))
+        mese_inizio, mese_fine = _month_bounds(year_month)
+        tech_stats = get_monthly_technical_stats(mese_inizio, mese_fine)
         tech_section = _format_monthly_technical_section(tech_stats)
     except Exception as e:
         logger.warning(f"Impossibile generare la sezione tecnica del report mensile: {e}")

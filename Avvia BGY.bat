@@ -1,6 +1,6 @@
 @echo off
 REM Avvia BGY.bat - Avvia la BGY Monitoring Suite
-REM Versione 2.0.0 - Auto-elevazione UAC (F11e-2)
+REM Versione 2.1.0 - Auto-elevazione UAC (F11e-2); P1 21/12/2026: Python della .venv
 REM
 REM Se il processo non è elevato, richiede privilegi amministrativi
 REM e si riavvia. Questo è necessario per il riavvio automatico del
@@ -37,15 +37,15 @@ echo ========================================================
 echo.
 
 REM Verifica dipendenze (come nel file originale)
-py -3.12 -c "import sys; sys.exit(0)" >nul 2>&1
+"%~dp0.venv\Scripts\python.exe" -c "import sys; sys.exit(0)" >nul 2>&1
 if %errorLevel% neq 0 (
-    echo ERRORE: Python 3.12 non trovato.
+    echo ERRORE: Python della .venv non trovato.
     echo Verifica l'installazione e riprova.
     pause
     exit /b 1
 )
 
 REM Avvia la GUI
-py -3.12 bgy_gui.py
+"%~dp0.venv\Scripts\python.exe" bgy_gui.py
 
 endlocal

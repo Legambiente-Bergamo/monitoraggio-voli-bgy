@@ -1,5 +1,5 @@
 # bgy_backup_local.ps1
-# Backup locale completo su HD esterno E:\BGY_Backup
+# Backup locale completo su disco esterno (P1 21/12/2026: cartella dal parametro -BackupRoot, predefinito E:\BGY_Backup)
 # Include codice, config, credenziali, dump DB, output, logs.
 # Retention: 30 giorni.
 #
@@ -7,8 +7,13 @@
 # Log: bgy_data\bgy_logs\backup_local.log
 #
 # Versione 1.0.0 â€” 07/10/2026
+[CmdletBinding()]
+param(
+    [string]$BackupRoot = "E:\BGY_Backup"
+)
+
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$BackupRoot  = "E:\BGY_Backup"
+$BackupRoot = $BackupRoot.Trim().TrimEnd('\')
 $LogFile     = "$ProjectRoot\bgy_data\bgy_logs\backup_local.log"
 $StateFile   = "$ProjectRoot\bgy_data\bgy_logs\backup_local_state.json"
 $PgDump      = "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe"
@@ -28,7 +33,12 @@ function Write-Log($msg) {
 function Send-FailureAlert($reason) {
     try {
         Set-Location $ProjectRoot
-        py -3.12 -c "from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert('Backup locale: $reason')" 2>&1 | Out-Null
+        $py = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+        if (Test-Path -LiteralPath $py) {
+            $env:BGY_ALERT_REASON = "Backup locale: " + [string]$reason
+            & $py -c "import os; from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert(os.environ.get('BGY_ALERT_REASON', ''))" 2>&1 | Out-Null
+            Remove-Item Env:BGY_ALERT_REASON -ErrorAction SilentlyContinue
+        }
         Write-Log "Email di allarme inviata."
     } catch {
         Write-Log "Impossibile inviare email di allarme: $_"
@@ -36,7 +46,8 @@ function Send-FailureAlert($reason) {
 }
 
 # --- Verifica HD collegato ---
-if (-not (Test-Path "E:\")) {
+$UnitaBackup = [System.IO.Path]::GetPathRoot($BackupRoot)
+if ([string]::IsNullOrEmpty($UnitaBackup) -or -not (Test-Path -LiteralPath $UnitaBackup)) {
     Write-Log "HD esterno E: non collegato. Backup saltato."
     exit 2
 }

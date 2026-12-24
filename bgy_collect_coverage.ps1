@@ -11,7 +11,7 @@
 #     Unregister-ScheduledTask -TaskName "BGY_Coverage" -Confirm:$false
 # e cancellare questo script, il log e i file radar_test_*.json.
 
-$ProjectRoot = "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5"
+$ProjectRoot = $PSScriptRoot  # P1 21/12/2026: radice ricavata dalla posizione dello script
 $PythonExe   = "py"
 $PythonArgs  = "-3.12"
 $LogFile     = Join-Path $ProjectRoot "bgy_data\bgy_logs\coverage_log.txt"

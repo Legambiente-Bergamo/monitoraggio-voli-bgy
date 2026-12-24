@@ -83,7 +83,7 @@ def _filter_night(df):
 
 
 def _find_latest_scan():
-    files = sorted(glob.glob(os.path.join(RAW_DIR, "scan_2026-*.csv")))
+    files = sorted(glob.glob(os.path.join(RAW_DIR, "scan_20[0-9][0-9]-*.csv")))
     if not files:
         return None
     return files[-1]

@@ -1,6 +1,6 @@
 @echo off
 REM bgy_avvia_headless.bat - Avvia la suite BGY in modalità headless
-REM Versione 1.0.0 - INFRA-06
+REM Versione 1.1.0 - INFRA-06; P1 21/12/2026: Python della .venv
 REM
 REM Avvia scheduler + watchdog senza GUI (per task di sistema).
 REM Attende che PostgreSQL sia pronto prima di partire.
@@ -8,6 +8,12 @@ REM Non richiede interazione utente.
 
 setlocal
 cd /d "%~dp0"
+
+REM --- Verifica Python della .venv ---
+if not exist ".venv\Scripts\python.exe" (
+    echo [%date% %time%] ERRORE: .venv\Scripts\python.exe non trovato >> "bgy_data\bgy_logs\headless_boot.log"
+    exit /b 2
+)
 
 REM --- Attesa che PostgreSQL sia pronto (max 60s) ---
 echo [%date% %time%] Attesa PostgreSQL... >> "bgy_data\bgy_logs\headless_boot.log"
@@ -25,13 +31,13 @@ goto CHECK_PG
 echo [%date% %time%] PostgreSQL pronto, avvio suite headless >> "bgy_data\bgy_logs\headless_boot.log"
 
 REM --- Avvia scheduler in background (no finestra) ---
-start "" /B py -3.12 bgy_scheduler.py
+start "" /B "%~dp0.venv\Scripts\python.exe" bgy_scheduler.py
 
 REM --- Attesa 5s per lasciare avviare lo scheduler ---
 timeout /t 5 /nobreak >nul
 
 REM --- Avvia watchdog in background ---
-start "" /B py -3.12 bgy_watchdog.py
+start "" /B "%~dp0.venv\Scripts\python.exe" bgy_watchdog.py
 
 echo [%date% %time%] Suite headless avviata >> "bgy_data\bgy_logs\headless_boot.log"
 exit /b 0

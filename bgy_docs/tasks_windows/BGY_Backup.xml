@@ -6,7 +6,7 @@
   </RegistrationInfo>
   <Principals>
     <Principal id="Author">
-      <UserId>S-1-5-21-389578041-3976717932-762435450-1002</UserId>
+      <UserId>{{BGY_USERID}}</UserId>
       <LogonType>S4U</LogonType>
       <RunLevel>HighestAvailable</RunLevel>
     </Principal>
@@ -36,8 +36,8 @@
   <Actions Context="Author">
   <Exec>
     <Command>powershell.exe</Command>
-    <Arguments>-ExecutionPolicy Bypass -File "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5\bgy_ops\Backup\bgy_backup_db.ps1"</Arguments>
-    <WorkingDirectory>C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5</WorkingDirectory>
+    <Arguments>-NoProfile -ExecutionPolicy Bypass -File "{{BGY_ROOT}}\bgy_ops\Backup\bgy_backup_db.ps1"</Arguments>
+    <WorkingDirectory>{{BGY_ROOT}}</WorkingDirectory>
   </Exec>
 </Actions>
 </Task>

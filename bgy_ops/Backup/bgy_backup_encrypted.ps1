@@ -19,6 +19,12 @@
     Eseguito dal task di sistema BGY_BackupEncrypted (LogonType=S4U).
 
 .VERSION
+    v1.0.4 (P1 ripristino post-ransomware, 21/12/2026):
+        - rclone cercato automaticamente (parametro -RclonePath, PATH, WinGet, Program Files)
+        - file password da %USERPROFILE%\.bgy_backup_pwd (parametro -PasswordFile)
+        - 7-Zip da %ProgramFiles%; requirements-lock.txt nell'archivio suite
+        - mail di allarme con il Python della .venv (motivo passato in variabile d'ambiente)
+
     v1.0.3 (SEC-04-bis, 26/11/2026):
         - NEW: pre-check rclone prima della creazione degli archivi.
           Esegue 'rclone lsd gdrive: --max-depth 1'; se fallisce (Drive non
@@ -41,12 +47,15 @@
     v1.0.0 (SEC-04, 13/10/2026) - prima versione (con bug $pwd).
 
 .NOTES
-    Password: letta da C:\Users\ncremaschi\.bgy_backup_pwd
+    Password: letta da %USERPROFILE%\.bgy_backup_pwd (o parametro -PasswordFile)
     Log:      bgy_data/bgy_logs/backup_encrypted.log
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [string]$RclonePath = '',
+    [string]$PasswordFile = ''
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -54,9 +63,31 @@ $ErrorActionPreference = "Stop"
 # CONFIGURAZIONE
 # =============================================================================
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$SevenZip         = "C:\Program Files\7-Zip\7z.exe"
-$Rclone           = "C:\Users\ncremaschi\AppData\Local\Microsoft\WinGet\Links\rclone.exe"
-$PwdFile          = "C:\Users\ncremaschi\.bgy_backup_pwd"
+function Find-Rclone([string]$Esplicito) {
+    # P1 21/12/2026: parametro, PATH, WinGet (Links e Packages), Program Files
+    if ($Esplicito) {
+        if (Test-Path -LiteralPath $Esplicito -PathType Leaf) { return $Esplicito }
+        return ''
+    }
+    $gc = Get-Command rclone.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gc) { return $gc.Source }
+    $cand = New-Object System.Collections.Generic.List[string]
+    if ($env:LOCALAPPDATA) { $cand.Add((Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\rclone.exe")) }
+    if ($env:ProgramFiles) { $cand.Add((Join-Path $env:ProgramFiles "rclone\rclone.exe")) }
+    foreach ($c in $cand) { if (Test-Path -LiteralPath $c -PathType Leaf) { return $c } }
+    if ($env:LOCALAPPDATA) {
+        $pkg = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
+        if (Test-Path -LiteralPath $pkg) {
+            $f = Get-ChildItem -LiteralPath $pkg -Filter "rclone.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) { return $f.FullName }
+        }
+    }
+    return ''
+}
+
+$SevenZip         = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+$Rclone           = Find-Rclone $RclonePath
+if ($PasswordFile) { $PwdFile = $PasswordFile } else { $PwdFile = Join-Path $env:USERPROFILE ".bgy_backup_pwd" }
 $GDriveFolder     = "gdrive:BGY_Backup_Encrypted"
 $RetentionDays    = 7
 
@@ -80,11 +111,14 @@ function Write-Log {
 function Send-BackupAlert {
     param([string]$Reason)
     try {
-        $safeReason = $Reason -replace "'", "''"
-        $cmd = "from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert('$safeReason')"
+        $py = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+        if (-not (Test-Path -LiteralPath $py)) { throw "Python della .venv non trovato: $py" }
+        $env:BGY_ALERT_REASON = [string]$Reason
+        $cmd = "import os; from bgy_core.bgy_mailer import send_backup_alert; send_backup_alert(os.environ.get('BGY_ALERT_REASON', ''))"
         Push-Location $ProjectRoot
-        py -3.12 -c $cmd 2>&1 | Out-Null
+        & $py -c $cmd 2>&1 | Out-Null
         Pop-Location
+        Remove-Item Env:BGY_ALERT_REASON -ErrorAction SilentlyContinue
     } catch {
         Write-Log "Impossibile inviare email di allarme: $_" "WARN"
     }
@@ -94,7 +128,7 @@ function Send-BackupAlert {
 # START
 # =============================================================================
 
-Write-Log "===== AVVIO BACKUP CIFRATO (v1.0.3) ====="
+Write-Log "===== AVVIO BACKUP CIFRATO (v1.0.4) ====="
 $exitCode = 0
 $dateStr = Get-Date -Format "yyyy-MM-dd"
 
@@ -108,8 +142,8 @@ try {
     if (!(Test-Path $SevenZip)) {
         throw "7-Zip non trovato in $SevenZip"
     }
-    if (!(Test-Path $Rclone)) {
-        throw "rclone non trovato in $Rclone"
+    if (-not $Rclone) {
+        throw "rclone non trovato (parametro -RclonePath, PATH, WinGet, Program Files)"
     }
     if (!(Test-Path $PwdFile)) {
         throw "File password non trovato: $PwdFile"
@@ -184,7 +218,7 @@ try {
             "bgy_config\config_data.json" `
             "bgy_scheduler.py" "bgy_watchdog.py" "bgy_gui.py" `
             "bgy_avvia_headless.bat" "Avvia BGY.bat" `
-            "requirements.txt" `
+            "requirements.txt" "requirements-lock.txt" `
             -xr!"__pycache__" -xr!"*.pyc" -xr!".pytest_cache" -xr!".mypy_cache" `
             -xr!"*.bak" -xr!"*.bak_*" -xr!"*.CORROTTO_*" `
             -xr!"*.patched" -xr!"*.avionio_ok" -xr!"*.criterio_b_v2_ok" `

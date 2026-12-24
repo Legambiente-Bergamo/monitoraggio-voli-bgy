@@ -3,7 +3,7 @@
 # per la sessione INFRA-01 (Avionio come fonte cargo).
 #
 # Uso:
-#   cd "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5"
+#   cd "<radice del progetto>"
 #   .\bgy_tools\context_bundle.ps1 > context_2026-10-07.txt
 #
 # Non include credenziali.
