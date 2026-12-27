@@ -28,7 +28,7 @@ Monitoraggio BGY 2.5/
 ├── bgy_gui.py # Interfaccia grafica (avvio principale)
 ├── bgy_scheduler.py # Orchestratore automatico
 ├── bgy_watchdog.py # Controllo anomalie
-├── Avvia BGY.bat # Script di avvio Windows
+├── bgy_avvia_gui.bat # Avvio della GUI, senza UAC
 ├── README.md # Questo file
 ├── OPERATIONS.md # Guida operativa
 ├── SCHEMA.md # Contratti dati
