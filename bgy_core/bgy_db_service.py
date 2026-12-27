@@ -1,6 +1,6 @@
 """
 bgy_core/bgy_db_service.py - Gestione servizio PostgreSQL Windows.
-Versione 1.0.0
+Versione 1.0.1
 
 Scopo:
   - Rilevare stato del servizio PostgreSQL.
@@ -10,7 +10,11 @@ Scopo:
 Nota sui privilegi:
   - Il riavvio del servizio richiede privilegi amministrativi.
   - Se la suite gira con privilegi limitati, il riavvio fallisce.
-  - Usare 'Avvia BGY.bat' v2.0.0+ per avviare la suite elevata.
+  - Dal Cantiere GUI (P2) la GUI non chiede piu' l'elevazione: il riavvio
+    riesce solo se il processo che lo esegue (di norma il watchdog headless)
+    ha gia' privilegi amministrativi. Altrimenti lo stato viene solo
+    segnalato e il ripristino e' affidato alle azioni di ripristino del
+    servizio Windows (INFRA-36).
 
 API:
   - get_service_status() -> (status, msg)
@@ -135,8 +139,8 @@ def restart_service():
         return False, "Riavvio non supportato su questo sistema"
 
     if not is_admin():
-        return False, ("Privilegi amministrativi insufficienti. "
-                       "Avvia la suite con 'Avvia BGY.bat' (UAC)")
+        return False, ("Privilegi amministrativi insufficienti: riavvio non eseguito. "
+                       "Ripristino del servizio affidato a Windows (INFRA-36).")
 
     service = _service_name()
     logger.info(f"🔄 Tentativo riavvio servizio {service}...")
