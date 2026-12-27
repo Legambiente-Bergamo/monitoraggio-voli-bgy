@@ -217,7 +217,7 @@ try {
             "bgy_docs" "bgy_tests" `
             "bgy_config\config_data.json" `
             "bgy_scheduler.py" "bgy_watchdog.py" "bgy_gui.py" `
-            "bgy_avvia_headless.bat" "Avvia BGY.bat" `
+            "bgy_avvia_headless.bat" "bgy_avvia_gui.bat" `
             "requirements.txt" "requirements-lock.txt" `
             -xr!"__pycache__" -xr!"*.pyc" -xr!".pytest_cache" -xr!".mypy_cache" `
             -xr!"*.bak" -xr!"*.bak_*" -xr!"*.CORROTTO_*" `
