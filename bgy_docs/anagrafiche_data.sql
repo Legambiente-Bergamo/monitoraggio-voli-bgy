@@ -525,7 +525,7 @@ INSERT INTO public.alert_messages (key, subject, body, updated_at) VALUES ('db_r
 Dettagli: {dettagli}', '2026-09-29 12:41:45.842597') ON CONFLICT DO NOTHING;
 INSERT INTO public.alert_messages (key, subject, body, updated_at) VALUES ('db_down_no_admin', '❌ BGY - Database down (richiesti privilegi admin)', 'Il database è down da {down_min} minuti.
 Il riavvio automatico è fallito: la suite non ha privilegi amministrativi.
-Avvia la suite con ''Avvia BGY.bat'' (UAC).
+Riavviare il servizio da PowerShell come Amministratore: net start postgresql-x64-17 (oppure da services.msc).
 Stato servizio: {status}', '2026-09-29 12:41:45.950424') ON CONFLICT DO NOTHING;
 INSERT INTO public.alert_messages (key, subject, body, updated_at) VALUES ('db_down_restart_failed', '❌ BGY - Database down (riavvio fallito)', 'Il database è down da {down_min} minuti.
 Tentativo di riavvio fallito: {restart_msg}
