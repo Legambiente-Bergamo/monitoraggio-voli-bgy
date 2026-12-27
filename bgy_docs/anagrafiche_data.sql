@@ -446,11 +446,11 @@ Dettaglio:
 
 Cosa fare:
   1. Verifica che il file bgy_scheduler.py esista in:
-     C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5\
+     la cartella della Suite (quella che contiene bgy_avvia_gui.bat)
   2. Controlla il log di oggi per errori relativi al riavvio
   3. Avvia manualmente lo scheduler:
-     cd "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5"
-     py -3.12 bgy_scheduler.py
+     (PowerShell aperto nella cartella della Suite)
+     .venv\Scripts\python.exe bgy_scheduler.py
 
 Se lo scheduler parte correttamente, il watchdog riprenderà a
 monitorarlo automaticamente.', '2026-09-24 13:26:40.225062') ON CONFLICT DO NOTHING;
@@ -481,8 +481,8 @@ Cosa fare:
   1. Termina manualmente eventuali scheduler attivi:
      Get-WmiObject Win32_Process -Filter "Name=''python.exe'' OR Name=''pythonw.exe''" | Where-Object {{ $_.CommandLine -like ''*bgy_scheduler*'' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}
   2. Riavvia lo scheduler manualmente:
-     cd "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5"
-     py -3.12 bgy_scheduler.py
+     (PowerShell aperto nella cartella della Suite)
+     .venv\Scripts\python.exe bgy_scheduler.py
 
 Questa notifica è critica: il monitoraggio automatico è fermo
 finché non intervieni manualmente.', '2026-09-24 13:26:40.225062') ON CONFLICT DO NOTHING;
@@ -515,7 +515,7 @@ Cosa fare:
   1. Verifica il token in bgy_config/config_github.json
   2. Verifica lo stato del repository su GitHub
   3. Se il problema persiste, esegui manualmente:
-     cd "C:\Users\ncremaschi\Desktop\Monitoraggio BGY 2.5"
+     (PowerShell aperto nella cartella della Suite)
      git status
      git push origin main', '2026-09-24 13:26:40.225062') ON CONFLICT DO NOTHING;
 INSERT INTO public.alert_messages (key, subject, body, updated_at) VALUES ('db_down', '🚨 BGY - Database irraggiungibile', 'Il database PostgreSQL non è raggiungibile da {down_min} minuti.
