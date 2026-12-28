@@ -24,11 +24,14 @@ v2.5.4
 - ensure_dependencies() include playwright-stealth e pip-system-certs
 """
 import sys
-import subprocess
 import importlib
 
 
 def ensure_dependencies():
+    """Verifica, senza installare nulla, che i pacchetti richiesti siano
+    importabili. Se ne manca qualcuno mostra l'elenco, rimanda agli
+    installer e chiude la GUI con codice di uscita 3.
+    Nessuna installazione automatica (Cantiere GUI, V3a)."""
     required = [
         ("pandas", "pandas"), ("requests", "requests"),
         ("beautifulsoup4", "bs4"), ("schedule", "schedule"),
@@ -43,24 +46,29 @@ def ensure_dependencies():
     for pkg, imp in required:
         try:
             importlib.import_module(imp)
-            print(f"✅ {pkg} OK")
-        except ImportError:
-            missing.append(pkg)
-            print(f"❌ {pkg} mancante")
-    if missing:
-        print(f"\n📦 Installazione: {', '.join(missing)}")
-        for pkg in missing:
-            try:
-                subprocess.check_call([sys.executable, "-m", "pip", "install", pkg])
-            except Exception:
-                pass
-        if "playwright" in missing:
-            try:
-                subprocess.check_call(["playwright", "install", "chromium"])
-            except Exception:
-                pass
-    else:
-        print("✅ Tutte le dipendenze sono già installate.")
+        except Exception as exc:
+            missing.append(pkg + " (" + type(exc).__name__ + ")")
+    if not missing:
+        return
+    testo = (
+        "Pacchetti Python mancanti o non importabili:\n"
+        + "\n".join("  - " + voce for voce in missing)
+        + "\n\nLa .venv e' incompleta. Eseguire, con un account amministratore,"
+        + "\nbgy_ops\\Install\\installa_bgy_admin.ps1"
+        + "\npoi, con questo account, bgy_ops\\Install\\installa_bgy_utente.ps1"
+        + "\ne riavviare la GUI."
+    )
+    print("ERRORE: " + testo, file=sys.stderr)
+    try:
+        import tkinter as _tk
+        from tkinter import messagebox as _mb
+        radice = _tk.Tk()
+        radice.withdraw()
+        _mb.showerror("BGY Monitoring Suite", testo, parent=radice)
+        radice.destroy()
+    except Exception:
+        pass
+    sys.exit(3)
 
 
 ensure_dependencies()
