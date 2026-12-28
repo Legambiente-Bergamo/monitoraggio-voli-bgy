@@ -305,7 +305,7 @@ class ConfigManager:
             "avionio": {
                 "enabled": True,
                 "run_at_every_scan": True,
-                "retention_days": 7,
+                "retention_days": 0,
                 "time_tolerance_min": 15,
                 "http_timeout_sec": 20,
             },

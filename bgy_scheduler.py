@@ -646,7 +646,7 @@ def job_daily():
 
     try:
         av_cfg = _cfg_avionio()
-        n_av = cleanup_old_avionio(days=int(av_cfg.get("retention_days", 7)))
+        n_av = cleanup_old_avionio(days=int(av_cfg.get("retention_days", 0)))
         logger.info(f"✅ Rimossi {n_av} file Avionio vecchi")
     except Exception as e: logger.error(f"❌ Errore pulizia Avionio: {e}")
 

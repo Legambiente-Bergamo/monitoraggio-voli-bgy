@@ -81,7 +81,7 @@ AVIONIO_DIR = os.path.join(_PROJECT_ROOT, "bgy_data", "bgy_avionio")
 
 # v0.3.1: solo fallback. La retention effettiva viene da config_data.json
 # (avionio.retention_days). 0 = mai cancellare.
-_DEFAULT_RETENTION_DAYS = 7
+_DEFAULT_RETENTION_DAYS = 0
 
 # Finestra oraria schedulata ammessa per il report notturno (filtro STRETTO)
 NIGHT_START_MIN = 23 * 60   # 23:00
@@ -251,7 +251,7 @@ def _get_retention_days():
     Semantica:
       - > 0: cancella file Avionio più vecchi di N giorni
       - <= 0: nessuna cancellazione (retention infinita)
-      - errore/None: fallback a _DEFAULT_RETENTION_DAYS (7)
+      - errore/None: fallback a _DEFAULT_RETENTION_DAYS (0)
 
     Returns:
         int: numero di giorni di retention (0 o negativo = mai cancellare).
