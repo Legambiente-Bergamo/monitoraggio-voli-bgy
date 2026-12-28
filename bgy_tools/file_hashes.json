@@ -32,7 +32,7 @@
   "bgy_gui/bgy_gui_charts.py": "9325d178071a7823cc72ff0f6ea29312a3e2b30fa4641833915611f52150136e",
   "bgy_gui/bgy_gui_dashboard.py": "0d2652843862de0b33e5d0fa232d337ef3544efff38cf8ea46f49f1ef78bab3f",
   "bgy_gui/bgy_gui_mail_config.py": "72cd064f9152e2eb82dce6af553329485f97de88469523e8063aad0f3407a37f",
-  "bgy_gui/bgy_gui_notifications.py": "872f07e578491ba3df6b2e7bc616e606e0777362780e02ecb0e8413ecb403177",
+  "bgy_gui/bgy_gui_notifications.py": "e822cf9cc1fae99df0e0a340e90c451ac45b925149805cb73c662ff96aa80f5d",
   "bgy_gui/bgy_gui_report_export.py": "69f8fcca7918e251bb1a4cf28afcfb5896ff9b9f576316f9a8fe3a9a0e18a034",
   "bgy_gui/bgy_gui_scan_config.py": "e94ee7da07aec861e6284e916b6731490c934b76c8ac4b44318227b725557946",
   "bgy_gui/bgy_gui_sync_backup.py": "02f624d669b44a3d6a094b0c5cad7c260a9609aca37cee42c3792bfcff908e27",

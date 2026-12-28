@@ -1,6 +1,6 @@
 """
 bgy_gui/bgy_gui_notifications.py - Tab GUI per la gestione delle notifiche.
-Versione 1.0.0
+Versione 1.1.0 - salvataggio solo via config_manager (Cantiere GUI, par. 7)
 
 Permette di:
 - Attivare/disattivare le notifiche email (master switch)
@@ -11,13 +11,11 @@ Permette di:
 - Visualizzare i cooldown attivi
 """
 import os
-import json
 import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 
 from bgy_core import get_logger, config_manager
-from bgy_core.bgy_paths import CONFIG_DIR
 from bgy_core.bgy_mailer import (
     get_notifications_state,
     get_active_cooldowns,
@@ -26,8 +24,6 @@ from bgy_core.bgy_mailer import (
 )
 
 logger = get_logger("GUI_Notifications")
-
-CONFIG_DATA_FILE = os.path.join(CONFIG_DIR, "config_data.json")
 
 
 class NotificationsTab:
@@ -158,9 +154,11 @@ class NotificationsTab:
         self.daily_check.config(state=state)
 
     def _on_save(self):
-        """Salva la configurazione su config_data.json."""
+        """Salva la configurazione su config_data.json.
+        v1.1.0 (Cantiere GUI, par. 7): solo config_manager.save_data_config,
+        che scrive in modo atomico (file .tmp e os.replace). Nessun fallback
+        con scrittura diretta: un file troncato renderebbe illeggibile il config."""
         try:
-            # Backup in memoria
             cfg = config_manager.get_data_config()
             if "notifications" not in cfg:
                 cfg["notifications"] = {}
@@ -169,25 +167,8 @@ class NotificationsTab:
             cfg["notifications"]["daily_status_enabled"] = bool(self.daily_var.get())
             cfg["notifications"]["cooldown_minutes"] = int(self.cooldown_var.get())
 
-            # Salva su file (con fallback se config_manager non ha il metodo)
-            saved = False
-            if hasattr(config_manager, "save_data_config"):
-                try:
-                    config_manager.save_data_config(cfg)
-                    saved = True
-                except Exception as e:
-                    logger.warning(f"save_data_config fallito: {e}")
-            if not saved and hasattr(config_manager, "update_data_config"):
-                try:
-                    config_manager.update_data_config(cfg)
-                    saved = True
-                except Exception as e:
-                    logger.warning(f"update_data_config fallito: {e}")
-            if not saved:
-                # Fallback: scrittura diretta
-                with open(CONFIG_DATA_FILE, "w", encoding="utf-8") as f:
-                    json.dump(cfg, f, indent=4, ensure_ascii=False)
-                logger.info("config_data.json salvato direttamente")
+            if not config_manager.save_data_config(cfg):
+                raise RuntimeError("save_data_config ha restituito False")
 
             # Ricarica il config_manager
             try:
@@ -204,7 +185,7 @@ class NotificationsTab:
             )
             messagebox.showinfo("Salvato",
                                  "Le impostazioni delle notifiche sono state salvate.\n\n"
-                                 "Le modifiche sono già attive per scheduler e watchdog.")
+                                 "Scheduler e watchdog le applicheranno solo al loro prossimo riavvio.")
             self._update_status()
         except Exception as e:
             logger.error(f"Errore salvataggio notifiche: {e}")
