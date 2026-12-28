@@ -1,13 +1,12 @@
 """
 bgy_gui/bgy_watchdog_config.py - Tab GUI per il watchdog.
-Versione 2.5.0 - cooldown via config_manager (no scrittura diretta JSON)
+Versione 2.6.0 - check manuale in sola lettura (Cantiere GUI); cooldown via config_manager (no scrittura diretta JSON)
 """
 import os
 import json
-import threading
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from bgy_core.bgy_paths import LOGS_DIR
 from bgy_core.bgy_config_manager import config_manager
@@ -68,7 +67,7 @@ class WatchdogConfigTab:
 
         action_frame = ttk.Frame(tab)
         action_frame.pack(pady=10)
-        ttk.Button(action_frame, text="🔍 Esegui Check Ora",
+        ttk.Button(action_frame, text="🔍 Mostra ultimo esito",
                    command=self._run_manual_check, width=25).pack(side="left", padx=5)
         ttk.Button(action_frame, text="🗑️ Reset Cooldown",
                    command=self._reset_cooldown, width=25).pack(side="left", padx=5)
@@ -110,19 +109,28 @@ class WatchdogConfigTab:
             messagebox.showerror("Errore", str(e))
 
     def _run_manual_check(self):
-        self.app.log_message("🔍 Check manuale richiesto...")
-
-        def worker():
-            try:
-                import bgy_watchdog
-                results = bgy_watchdog.run_check(manual=True)
-                ok_count = sum(1 for r in results.values() if r.get("ok"))
-                total = len(results)
-                self.app.log_message(f"✅ Check manuale completato ({ok_count}/{total} OK)")
-            except Exception as e:
-                self.app.log_message(f"❌ Errore check manuale: {e}")
-
-        threading.Thread(target=worker, daemon=True).start()
+        """v2.6.0 (Cantiere GUI, par. 5): sola lettura di watchdog_state.json.
+        Non importa il modulo del watchdog: la GUI non esegue controlli e non riavvia processi."""
+        self._refresh_state()
+        if not os.path.exists(STATE_FILE):
+            self.app.log_message("⚠️ Nessun esito: watchdog_state.json assente (watchdog mai avviato?)")
+            return
+        try:
+            with open(STATE_FILE, "r", encoding="utf-8") as f:
+                state = json.load(f)
+        except Exception as e:
+            self.app.log_message(f"❌ Lettura esito watchdog fallita: {e}")
+            return
+        results = state.get("results", {})
+        ok_count = sum(1 for r in results.values() if r.get("ok"))
+        last = state.get("last_check", "?")
+        self.app.log_message(f"📋 Ultimo esito watchdog ({last}): {ok_count}/{len(results)} OK")
+        nxt = state.get("next_check")
+        try:
+            if nxt and datetime.now() > datetime.fromisoformat(nxt) + timedelta(minutes=5):
+                self.app.log_message("⚠️ Esito scaduto: il watchdog potrebbe essere fermo")
+        except Exception:
+            pass
 
     def _reset_cooldown(self):
         try:
