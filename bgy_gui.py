@@ -359,8 +359,6 @@ class BgyAppGUI:
             self.log_message(
                 f"ℹ️ Scheduler gestito dal task di sistema (PID {self.external_scheduler_pid})"
             )
-        else:
-            self.root.after(100, self.avvia_scheduler)
 
         if self.external_watchdog_pid:
             logger.info(
@@ -370,8 +368,6 @@ class BgyAppGUI:
             self.log_message(
                 f"ℹ️ Watchdog gestito dal task di sistema (PID {self.external_watchdog_pid})"
             )
-        else:
-            self.root.after(500, self.avvia_watchdog)
 
         self.root.after(ORPHAN_CHECK_INTERVAL_MS, self._periodic_orphan_check)
         self.update_timer()
@@ -670,22 +666,16 @@ class BgyAppGUI:
     # ------------------------------------------------------------------
 
     def on_mail_config_saved(self):
-        """Chiamata dal tab Configura Mail dopo un salvataggio."""
+        """Chiamata dal tab Configura Mail dopo un salvataggio.
+        Non riavvia processi: le modifiche alla configurazione si
+        applicano al prossimo riavvio di scheduler e watchdog (INFRA-35)."""
         try:
             config_manager.reload()
             self.log_message("🔄 Configurazione mail ricaricata")
         except Exception as e:
             self.log_message(f"⚠️ Errore reload config: {e}")
-
-        # Riavvia solo i figli locali (non tocca gli esterni)
-        self._ferma_figli_locali()
-
-        if not self.external_scheduler_pid:
-            self.root.after(1000, self.avvia_scheduler)
-        if not self.external_watchdog_pid:
-            self.root.after(1500, self.avvia_watchdog)
-        self.log_message("🔄 Scheduler e watchdog locali verranno riavviati "
-                         "con la nuova configurazione")
+        self.log_message("ℹ️ Le modifiche si applicano al prossimo riavvio "
+                         "di scheduler e watchdog (INFRA-35)")
 
     # ------------------------------------------------------------------
     # TIMER / CLOCK
