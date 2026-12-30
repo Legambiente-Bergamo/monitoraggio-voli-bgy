@@ -99,9 +99,6 @@ OWN_PROCESS_PATTERNS = [
     "bgy_watchdog.py",
 ]
 
-# Intervallo (ms) per la pulizia periodica dei processi orfani
-ORPHAN_CHECK_INTERVAL_MS = 5 * 60 * 1000  # 5 minuti
-
 SCHEDULER_LOCK_FILE = os.path.join(LOGS_DIR, "scheduler.lock")
 
 
@@ -200,74 +197,6 @@ def census_external_processes():
             break
 
     return sched_pid, wd_pid
-
-
-def _kill_pid(pid):
-    """Tenta di terminare un processo per PID. Ritorna True se ok."""
-    try:
-        sp.run(["taskkill", "/F", "/T", "/PID", str(pid)],
-               capture_output=True, timeout=10)
-        return True
-    except Exception as e:
-        logger.warning(f"taskkill PID {pid} fallito: {e}")
-        return False
-
-
-def kill_orphan_instances(exclude_pids=None, verbose=True):
-    """
-    Termina i processi orfani della suite (GUI, scheduler, watchdog).
-
-    Args:
-        exclude_pids: set di PID da NON terminare (es. i processi esterni
-                      avviati dal task di sistema, più i propri figli).
-                      Se None, termina tutti tranne il processo corrente.
-        verbose: se True, stampa/logga l'elenco dei processi trovati.
-
-    Returns:
-        int: numero di processi terminati
-    """
-    if sys.platform != "win32":
-        return 0
-
-    current_pid = os.getpid()
-    exclude_pids = set(exclude_pids or [])
-    exclude_pids.add(current_pid)
-    killed = []
-
-    try:
-        found_procs = _find_bgy_processes_via_wmi()
-        found = 0
-        for pid, cmdline in found_procs:
-            if pid in exclude_pids:
-                continue
-            if not any(p in cmdline for p in OWN_PROCESS_PATTERNS):
-                continue
-            found += 1
-            if _kill_pid(pid):
-                if "bgy_gui" in cmdline:
-                    kind = "GUI"
-                elif "bgy_scheduler" in cmdline:
-                    kind = "Scheduler"
-                elif "bgy_watchdog" in cmdline:
-                    kind = "Watchdog"
-                else:
-                    kind = "?"
-                killed.append((pid, kind))
-
-        if verbose and found > 0 and len(killed) < found:
-            logger.warning(
-                f"⚠️ {found - len(killed)} processi non terminati (kill fallito)"
-            )
-
-    except Exception as e:
-        logger.error(f"⚠️ Errore kill orphan: {e}")
-
-    if killed and verbose:
-        print(f"🗑️ Terminate {len(killed)} istanze:")
-        for pid, kind in killed:
-            print(f"   - PID {pid} ({kind})")
-
-    return len(killed)
 
 
 # =============================================================================
@@ -369,7 +298,6 @@ class BgyAppGUI:
                 f"ℹ️ Watchdog gestito dal task di sistema (PID {self.external_watchdog_pid})"
             )
 
-        self.root.after(ORPHAN_CHECK_INTERVAL_MS, self._periodic_orphan_check)
         self.update_timer()
         self.update_clock()
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
@@ -414,48 +342,6 @@ class BgyAppGUI:
                         "⚠️ Scheduler non attivo (attesa supervisor)",
                         "#e74c3c"
                     )
-
-    # ------------------------------------------------------------------
-    # PULIZIA ORFANI PERIODICA
-    # ------------------------------------------------------------------
-
-    def _get_tracked_pids(self):
-        """Ritorna i PID dei processi da non uccidere (figli + esterni)."""
-        pids = set()
-        if self.scheduler_process is not None:
-            try:
-                pids.add(self.scheduler_process.pid)
-            except Exception:
-                pass
-        if self.watchdog_process is not None:
-            try:
-                pids.add(self.watchdog_process.pid)
-            except Exception:
-                pass
-        if self.external_scheduler_pid:
-            pids.add(self.external_scheduler_pid)
-        if self.external_watchdog_pid:
-            pids.add(self.external_watchdog_pid)
-        return pids
-
-    def _periodic_orphan_check(self):
-        """Ogni 5 minuti, verifica e termina processi orfani (esclusi esterni)."""
-        if not self.countdown_running:
-            return
-        try:
-            # Refresh dello stato esterno (potrebbe essere cambiato)
-            self._refresh_external_pids()
-
-            excluded = self._get_tracked_pids()
-            killed = kill_orphan_instances(
-                exclude_pids=excluded, verbose=False
-            )
-            if killed > 0:
-                msg = f"🧹 Pulizia periodica: {killed} processi orfani terminati"
-                self.log_message(msg)
-        except Exception as e:
-            logger.warning(f"Errore pulizia periodica: {e}")
-        self.root.after(ORPHAN_CHECK_INTERVAL_MS, self._periodic_orphan_check)
 
     # ------------------------------------------------------------------
     # CALLBACK
@@ -641,7 +527,7 @@ class BgyAppGUI:
             return False
 
     def on_closing(self):
-        """Chiusura pulita: ferma solo i figli locali, lascia vivere gli esterni."""
+        """Chiusura: chiude solo la finestra, non ferma ne' termina processi (GUI-V3d)."""
         self.countdown_running = False
         self.log_message("🛑 Chiusura GUI in corso...")
 
@@ -656,50 +542,12 @@ class BgyAppGUI:
                 f"lasciato attivo"
             )
 
-        # 2. Pulizia finale: rimuove eventuali orfani, esclude gli esterni
-        try:
-            exclude = set()
-            if self.external_scheduler_pid:
-                exclude.add(self.external_scheduler_pid)
-            if self.external_watchdog_pid:
-                exclude.add(self.external_watchdog_pid)
-            killed = kill_orphan_instances(exclude_pids=exclude, verbose=False)
-            if killed > 0:
-                logger.info(f"🧹 Pulizia finale: {killed} processi terminati")
-        except Exception as e:
-            logger.warning(f"Errore pulizia finale: {e}")
-
         self.root.destroy()
 
 
 if __name__ == "__main__":
-    # 1. Censimento processi esterni PRIMA del kill
-    print("🔍 Ricerca processi esterni (task di sistema)...")
+    # Censimento in sola lettura (lock e WMI): nessun processo viene terminato (GUI-V3d)
     external_sched_pid, external_wd_pid = census_external_processes()
-    if external_sched_pid or external_wd_pid:
-        print(f"ℹ️  Rilevati processi esterni da NON terminare:")
-        if external_sched_pid:
-            print(f"   - Scheduler esterno: PID {external_sched_pid}")
-        if external_wd_pid:
-            print(f"   - Watchdog esterno: PID {external_wd_pid}")
-
-    # 2. Kill degli orfani, escludendo gli esterni
-    exclude = set()
-    if external_sched_pid:
-        exclude.add(external_sched_pid)
-    if external_wd_pid:
-        exclude.add(external_wd_pid)
-
-    print("🔍 Ricerca istanze orfane...")
-    killed_count = kill_orphan_instances(exclude_pids=exclude, verbose=True)
-    if killed_count == 0:
-        print("✅ Nessuna istanza orfana trovata.")
-    else:
-        print(f"✅ Pulizia completata ({killed_count} processi terminati).")
-        import time
-        time.sleep(1)
-
-    # 3. Avvia la GUI
     root = tk.Tk()
     app = BgyAppGUI(
         root,
