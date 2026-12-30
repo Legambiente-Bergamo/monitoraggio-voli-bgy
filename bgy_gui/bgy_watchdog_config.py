@@ -6,11 +6,12 @@ import os
 import json
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from bgy_core.bgy_paths import LOGS_DIR
 from bgy_core.bgy_config_manager import config_manager
 from bgy_core import get_logger
+from bgy_gui.bgy_gui_status import stato_watchdog
 
 logger = get_logger("WatchdogTab")
 
@@ -125,9 +126,8 @@ class WatchdogConfigTab:
         ok_count = sum(1 for r in results.values() if r.get("ok"))
         last = state.get("last_check", "?")
         self.app.log_message(f"📋 Ultimo esito watchdog ({last}): {ok_count}/{len(results)} OK")
-        nxt = state.get("next_check")
         try:
-            if nxt and datetime.now() > datetime.fromisoformat(nxt) + timedelta(minutes=5):
+            if stato_watchdog()["stato"] == "fermo":
                 self.app.log_message("⚠️ Esito scaduto: il watchdog potrebbe essere fermo")
         except Exception:
             pass
@@ -147,11 +147,11 @@ class WatchdogConfigTab:
             self._refresh_cooldowns()
         except Exception as e:
             logger.error(f"Errore refresh state: {e}")
-        self.parent.after(2000, self._update_loop)
+        self.parent.after(30000, self._update_loop)
 
     def _refresh_state(self):
         if not os.path.exists(STATE_FILE):
-            self.status_label.config(text="⚠️ Watchdog non attivo", foreground="#e74c3c")
+            self.status_label.config(text="Watchdog: stato non disponibile", foreground="#7f8c8d")
             self.next_check_label.config(text="Prossimo check: --:--")
             return
         try:
@@ -167,6 +167,10 @@ class WatchdogConfigTab:
                     text=f"⚠️ Problemi: {', '.join(bad)}",
                     foreground="#e74c3c"
                 )
+            w = stato_watchdog()
+            if w["stato"] == "fermo":
+                self.status_label.config(
+                    text="Watchdog fermo (" + w["dettaglio"] + ")", foreground="#e74c3c")
             last = state.get("last_check")
             if last:
                 try:
