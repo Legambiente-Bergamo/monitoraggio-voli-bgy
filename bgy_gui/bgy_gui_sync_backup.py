@@ -31,8 +31,8 @@ class SyncBackupTab:
         self.tab = ttk.Frame(parent)
         self._busy = False
         self._build_ui()
-        # Check automatico all'apertura (dopo che la finestra è disegnata)
-        self.root.after(800, self._refresh_status_sync)
+        # V3e-3: nessun controllo all'apertura (niente git fetch); solo su clic
+        self._write_status_text("Premi 'Verifica ora' per controllare lo stato di GitHub e dei backup.")
 
     # ------------------------------------------------------------------
     # UI
@@ -245,7 +245,14 @@ class SyncBackupTab:
     def _do_check_all(self):
         from bgy_tools.verify_sync import check_all, format_text
         result = check_all()
-        text = format_text(result)
+        # V3e-3: Git non leggibile da questo account (caso Osservatorio)
+        g = result.get("github") or {}
+        if g.get("enabled") and g.get("status") == "error" and not g.get("last_commit_local_hash"):
+            shown = dict(result)
+            shown["github"] = dict(g, status="N/D: repository non leggibile da questo account")
+            text = format_text(shown)
+        else:
+            text = format_text(result)
         return {"result": result, "text": text}
 
     def _on_refresh_done(self, payload, error):
