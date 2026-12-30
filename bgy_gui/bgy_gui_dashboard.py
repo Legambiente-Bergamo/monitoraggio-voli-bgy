@@ -71,8 +71,11 @@ class DashboardTab:
                   foreground="#7f8c8d").pack(anchor="w")
 
         self.scheduler_status_label = ttk.Label(
-            left_frame, text="🔄 Avvio scheduler...", font=("Helvetica", 9))
+            left_frame, text="Verifica in corso...", font=("Helvetica", 9))
         self.scheduler_status_label.pack(anchor="w", pady=5)
+        self.watchdog_status_label = ttk.Label(
+            left_frame, text="Watchdog: verifica in corso...", font=("Helvetica", 9))
+        self.watchdog_status_label.pack(anchor="w", pady=2)
 
         timer_frame = ttk.Frame(left_frame)
         timer_frame.pack(anchor="w", fill="x", pady=2)
@@ -173,6 +176,18 @@ class DashboardTab:
 
     def update_scheduler_status(self, text, color="#27ae60"):
         self.scheduler_status_label.config(text=text, foreground=color)
+
+    def update_watchdog_status(self, stato, dettaglio):
+        """Etichetta di stato del watchdog (V3e-1)."""
+        if stato == "attivo":
+            self.watchdog_status_label.config(
+                text="Watchdog: attivo (" + dettaglio + ")", foreground="#27ae60")
+        elif stato == "fermo":
+            self.watchdog_status_label.config(
+                text="Watchdog: fermo (" + dettaglio + ")", foreground="#e74c3c")
+        else:
+            self.watchdog_status_label.config(
+                text="Watchdog: stato non disponibile", foreground="#7f8c8d")
 
     def update_day_timer(self, timer_text):
         self.day_timer_label.config(text=f"📅 Prossima diurna: {timer_text}")

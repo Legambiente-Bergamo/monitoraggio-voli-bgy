@@ -89,114 +89,9 @@ from bgy_gui import (
     WatchdogConfigTab, NotificationsTab, AirlinesTab, SyncBackupTab,
 )
 from bgy_gui.bgy_gui_charts import ChartsTab
+from bgy_gui.bgy_gui_status import stato_scheduler, stato_watchdog
 
 logger = get_logger("GUI")
-
-# Pattern di processo che identifichiamo come "nostri"
-OWN_PROCESS_PATTERNS = [
-    "bgy_gui.py",
-    "bgy_scheduler.py",
-    "bgy_watchdog.py",
-]
-
-SCHEDULER_LOCK_FILE = os.path.join(LOGS_DIR, "scheduler.lock")
-
-
-# =============================================================================
-# HELPER PROCESSI
-# =============================================================================
-
-def _is_pid_alive(pid):
-    """Verifica se un PID è vivo. Windows-specific."""
-    if pid is None:
-        return False
-    if sys.platform != "win32":
-        try:
-            os.kill(pid, 0)
-            return True
-        except (OSError, ProcessLookupError):
-            return False
-    try:
-        result = sp.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-            capture_output=True, text=True, timeout=5
-        )
-        out = (result.stdout or "").strip()
-        return str(pid) in out and "No tasks" not in out
-    except Exception:
-        return False
-
-
-def _read_scheduler_lock_pid():
-    """Legge il PID dello scheduler dal lock file. None se assente/invalido."""
-    if not os.path.exists(SCHEDULER_LOCK_FILE):
-        return None
-    try:
-        with open(SCHEDULER_LOCK_FILE, "r", encoding="utf-8") as f:
-            content = f.read().strip()
-        return int(content) if content else None
-    except (ValueError, IOError):
-        return None
-
-
-def _find_bgy_processes_via_wmi():
-    """Ritorna lista di (pid, cmdline) dei processi Python BGY."""
-    if sys.platform != "win32":
-        return []
-    try:
-        patterns_ps = " -or ".join(
-            f"$_.CommandLine -like '*{p}*'" for p in OWN_PROCESS_PATTERNS
-        )
-        ps_command = (
-            "Get-WmiObject Win32_Process -Filter "
-            "\"Name='python.exe' OR Name='pythonw.exe'\" | "
-            f"Where-Object {{ {patterns_ps} }} | "
-            "ForEach-Object { Write-Output ($_.ProcessId.ToString() + '|' + $_.CommandLine) }"
-        )
-        result = sp.run(
-            ["powershell", "-NoProfile", "-Command", ps_command],
-            capture_output=True, text=True, timeout=30
-        )
-        procs = []
-        for line in (result.stdout or "").splitlines():
-            line = line.strip()
-            if "|" not in line:
-                continue
-            pid_str, cmdline = line.split("|", 1)
-            if pid_str.isdigit():
-                procs.append((int(pid_str), cmdline))
-        return procs
-    except Exception as e:
-        logger.warning(f"Errore WMI query: {e}")
-        return []
-
-
-def census_external_processes():
-    """
-    Rileva scheduler e watchdog avviati esternamente (task di sistema).
-    Ritorna (scheduler_pid, watchdog_pid) o (None, None) se non trovati.
-    """
-    current_pid = os.getpid()
-    sched_pid = None
-    wd_pid = None
-
-    # --- Scheduler: via lock file ---
-    lock_pid = _read_scheduler_lock_pid()
-    if lock_pid and lock_pid != current_pid and _is_pid_alive(lock_pid):
-        sched_pid = lock_pid
-
-    # --- Watchdog: via WMI ---
-    procs = _find_bgy_processes_via_wmi()
-    for pid, cmdline in procs:
-        if pid == current_pid:
-            continue
-        if pid == sched_pid:
-            continue
-        if "bgy_watchdog.py" in cmdline:
-            wd_pid = pid
-            break
-
-    return sched_pid, wd_pid
 
 
 # =============================================================================
@@ -204,7 +99,7 @@ def census_external_processes():
 # =============================================================================
 
 class BgyAppGUI:
-    def __init__(self, root, external_scheduler_pid=None, external_watchdog_pid=None):
+    def __init__(self, root):
         self.root = root
         self.root.title("BGY Monitoring Suite - Control Panel")
         self.root.geometry("1000x900")
@@ -215,21 +110,7 @@ class BgyAppGUI:
 
         self.is_running = False
         self.current_operation = ""
-        self.scheduler_process = None
-        self.scheduler_running = False
-        self.watchdog_process = None
-        self.watchdog_running = False
         self.countdown_running = True
-
-        # Processi esterni (avviati da task di sistema, non da questa GUI)
-        self.external_scheduler_pid = (
-            external_scheduler_pid if external_scheduler_pid
-            and _is_pid_alive(external_scheduler_pid) else None
-        )
-        self.external_watchdog_pid = (
-            external_watchdog_pid if external_watchdog_pid
-            and _is_pid_alive(external_watchdog_pid) else None
-        )
 
         self.config_data = config_manager.get_data_config()
         self.scan_schedules = self.config_data.get(
@@ -275,73 +156,35 @@ class BgyAppGUI:
         ttk.Label(footer_frame, text=f"© 2026 - Aggiornato: {datetime.now().strftime('%H:%M:%S')}",
                   font=("Helvetica", 8), foreground="#95a5a6").pack(side="right")
 
-        # Se c'è uno scheduler esterno, NON avviarne uno locale
-        if self.external_scheduler_pid:
-            logger.info(
-                f"ℹ️ Scheduler esterno rilevato (PID {self.external_scheduler_pid}). "
-                f"Non ne avvio uno locale."
-            )
-            self.dashboard.update_scheduler_status(
-                f"✅ Scheduler esterno (PID {self.external_scheduler_pid})",
-                "#27ae60"
-            )
-            self.log_message(
-                f"ℹ️ Scheduler gestito dal task di sistema (PID {self.external_scheduler_pid})"
-            )
-
-        if self.external_watchdog_pid:
-            logger.info(
-                f"ℹ️ Watchdog esterno rilevato (PID {self.external_watchdog_pid}). "
-                f"Non ne avvio uno locale."
-            )
-            self.log_message(
-                f"ℹ️ Watchdog gestito dal task di sistema (PID {self.external_watchdog_pid})"
-            )
+        # Stato di scheduler e watchdog in sola lettura (V3e-1)
+        self._refresh_status()
 
         self.update_timer()
         self.update_clock()
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
 
     # ------------------------------------------------------------------
-    # GESTIONE ESTERNI
+    # STATO SCHEDULER E WATCHDOG (sola lettura, V3e-1)
     # ------------------------------------------------------------------
 
-    def _refresh_external_pids(self):
-        """
-        Rilegge il lock file scheduler. Se il supervisor ha riavviato lo
-        scheduler esterno, aggiorna il PID tracciato. Se l'esterno non è
-        più vivo, azzera e mostra warning.
-        """
-        lock_pid = _read_scheduler_lock_pid()
-
-        # Caso 1: lock punta a processo vivo
-        if lock_pid and _is_pid_alive(lock_pid):
-            # Se è un mio figlio, non è "esterno"
-            if self.scheduler_process and self.scheduler_process.pid == lock_pid:
-                return
-            # Se è diverso da quello che tracciavo, aggiorna
-            if lock_pid != self.external_scheduler_pid:
-                self.external_scheduler_pid = lock_pid
-                logger.info(f"🔄 Scheduler esterno aggiornato: PID {lock_pid}")
+    def _refresh_status(self):
+        """Aggiorna le etichette di stato, in sola lettura (V3e-1)."""
+        try:
+            s = stato_scheduler()
+            if s["stato"] == "attivo":
                 self.dashboard.update_scheduler_status(
-                    f"✅ Scheduler esterno (PID {lock_pid})", "#27ae60"
-                )
-
-        # Caso 2: lock punta a processo morto
-        else:
-            if self.external_scheduler_pid:
-                logger.warning(
-                    f"⚠️ Scheduler esterno (PID {self.external_scheduler_pid}) "
-                    f"non più attivo"
-                )
-                self.external_scheduler_pid = None
-                # Non avviare automaticamente: il supervisor di sistema
-                # dovrebbe riavviarlo entro 15 min
-                if not self.scheduler_process:
-                    self.dashboard.update_scheduler_status(
-                        "⚠️ Scheduler non attivo (attesa supervisor)",
-                        "#e74c3c"
-                    )
+                    "Scheduler attivo (" + s["dettaglio"] + ")", "#27ae60")
+            elif s["stato"] == "fermo":
+                self.dashboard.update_scheduler_status(
+                    "Scheduler fermo (" + s["dettaglio"] + ")", "#e74c3c")
+            else:
+                self.dashboard.update_scheduler_status(
+                    "Scheduler: stato non disponibile", "#7f8c8d")
+            w = stato_watchdog()
+            self.dashboard.update_watchdog_status(w["stato"], w["dettaglio"])
+        except Exception as e:
+            logger.warning("Errore aggiornamento stato: " + str(e))
+        self.root.after(30000, self._refresh_status)
 
     # ------------------------------------------------------------------
     # CALLBACK
@@ -531,27 +374,11 @@ class BgyAppGUI:
         self.countdown_running = False
         self.log_message("🛑 Chiusura GUI in corso...")
 
-        if self.external_scheduler_pid:
-            self.log_message(
-                f"ℹ️ Scheduler esterno (PID {self.external_scheduler_pid}) "
-                f"lasciato attivo"
-            )
-        if self.external_watchdog_pid:
-            self.log_message(
-                f"ℹ️ Watchdog esterno (PID {self.external_watchdog_pid}) "
-                f"lasciato attivo"
-            )
-
         self.root.destroy()
 
 
 if __name__ == "__main__":
-    # Censimento in sola lettura (lock e WMI): nessun processo viene terminato (GUI-V3d)
-    external_sched_pid, external_wd_pid = census_external_processes()
+    # Stato in sola lettura: nessun censimento di processi (V3e-1)
     root = tk.Tk()
-    app = BgyAppGUI(
-        root,
-        external_scheduler_pid=external_sched_pid,
-        external_watchdog_pid=external_wd_pid,
-    )
+    app = BgyAppGUI(root)
     root.mainloop()
